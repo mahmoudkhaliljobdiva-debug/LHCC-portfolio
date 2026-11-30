@@ -10,11 +10,34 @@ import { examSchema } from "@/lib/validation/exam";
 import type { ServerResult } from "@/types/server-result";
 
 const failure = (message: string): ServerResult<never> => ({ ok: false, error: { code: "FORBIDDEN", message } });
+
+/** End only the signed-in student's owned unfinished exam, preserving the record. */
+export async function abandonLearningAttempt(attemptId: string): Promise<ServerResult<null>> {
+  try {
+    if (!examId.safeParse(attemptId).success || !await authorized()) {
+      return failure("Active student access is required to end an unfinished attempt.");
+    }
+    const db = await createClient();
+    const { error } = await db.rpc("abandon_learning_attempt", { target_attempt_id: attemptId });
+    if (error) return failure("Unable to end the previous attempt. Your answers remain saved; please retry.");
+    revalidatePath("/student");
+    revalidatePath("/student/exams");
+    return { ok: true, data: null };
+  } catch {
+    return failure("Unable to end the previous attempt. Please retry.");
+  }
+}
 export async function startLearningExam(input: unknown): Promise<ServerResult<string>> {
   const parsed = learningSetupSchema.safeParse(input);
   if (!parsed.success || !await authorized()) return failure("Check the exam setup and active bank access.");
   const db = await createClient(); const { data, error } = await db.rpc("start_learning_exam", { config: parsed.data });
-  if (error || !data) return failure(error?.code === "23514" ? "Continue your unfinished attempt first, or check available questions and setup." : "This exam is not available. Check your approved access.");
+  if (error || !data) {
+    if (error?.code === "23514" && /Continue your unfinished attempt/i.test(error.message)) {
+      return failure("An unfinished exam is still open. Continue it, or choose End previous attempt & start new.");
+    }
+    if (error?.code === "23514") return failure("This exam cannot start with the current setup. Check available questions or the saved session.");
+    return failure("This exam is not available. Check your approved access.");
+  }
   revalidatePath("/student", "layout"); return { ok: true, data };
 }
 export async function checkPracticeAnswer(attemptId: string, questionId: string): Promise<ServerResult<{ outcome: boolean; correctOptionId: string }>> {
