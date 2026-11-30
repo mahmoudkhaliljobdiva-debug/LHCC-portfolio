@@ -60,12 +60,13 @@ export function AdminQuestionBankList() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {banks.map((bank) => {
             const questionCount = store.getQuestionsByBankId(bank.id).length;
+            const mockExamCount = bank.mockExamQuestionCount ?? 0;
             return (
               <article key={bank.id} role="link" tabIndex={0} onClick={() => router.push(`/admin/question-banks/${bank.id}`)} onKeyDown={(event) => { if (event.key === "Enter") router.push(`/admin/question-banks/${bank.id}`); }} className="lhcc-card-stack cursor-pointer rounded-2xl border bg-white p-5 shadow-sm transition sm:p-6 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
                 <div className="flex items-start justify-between gap-4"><span className="grid size-11 place-items-center rounded-xl bg-teal-50 text-teal-700"><BookOpen className="size-5" /></span><span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold capitalize", bank.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>{bank.status}</span></div>
                 <div className="lhcc-card-body"><h2 className="mt-5 text-lg font-semibold text-slate-950">{bank.name}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500">{bank.description}</p></div>
-                <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-xs"><div><p className="text-slate-500">Questions</p><p className="mt-1 font-semibold text-slate-900">{questionCount}</p></div><div><p className="text-slate-500">Price</p><p className="mt-1 font-semibold text-slate-900">{formatAccessPrice(bank.price)}</p></div><div><p className="text-slate-500">Created</p><p className="mt-1 flex items-center gap-1 font-semibold text-slate-900"><CalendarDays className="size-3" />{formatDate(bank.createdAt)}</p></div></div>
+                <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-xs"><div><p className="text-slate-500">Questions</p><p className="mt-1 font-semibold text-slate-900">{mockExamCount ? `${mockExamCount} mock · ${questionCount} bank` : questionCount}</p></div><div><p className="text-slate-500">Price</p><p className="mt-1 font-semibold text-slate-900">{formatAccessPrice(bank.price)}</p></div><div><p className="text-slate-500">Created</p><p className="mt-1 flex items-center gap-1 font-semibold text-slate-900"><CalendarDays className="size-3" />{formatDate(bank.createdAt)}</p></div></div>
                 <div className="lhcc-card-footer mt-4 flex flex-wrap items-center gap-2 border-t">
                   <button type="button" onClick={(event) => { event.stopPropagation(); router.push(`/admin/question-banks/${bank.id}`); }} className="mr-auto rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">Open Bank</button>
                   <button type="button" aria-label={`Edit ${bank.name}`} onClick={(event) => { event.stopPropagation(); setDialog({ mode: "edit", bank }); setNotice(null); }} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border p-2 text-slate-600 hover:bg-slate-50"><Edit3 className="size-4" /></button>
@@ -78,7 +79,7 @@ export function AdminQuestionBankList() {
       )}
 
       {dialog && <BankFormDialog state={dialog} existingBanks={store.banks} onCancel={() => setDialog(null)} onSave={handleSave} />}
-      {deleteBank && <DeleteBankDialog bank={deleteBank} questionCount={store.getQuestionsByBankId(deleteBank.id).length} onCancel={() => setDeleteBank(null)} onConfirm={confirmDelete} />}
+      {deleteBank && <DeleteBankDialog bank={deleteBank} questionCount={store.getQuestionsByBankId(deleteBank.id).length + (deleteBank.mockExamQuestionCount ?? 0)} onCancel={() => setDeleteBank(null)} onConfirm={confirmDelete} />}
     </div>
   );
 }
