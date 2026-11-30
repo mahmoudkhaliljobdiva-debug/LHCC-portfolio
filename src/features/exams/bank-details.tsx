@@ -21,7 +21,7 @@ export function ExamBankDetails({ bank, previewBase }: { bank: ExamBank; preview
           <CalendarDays className="size-6 text-teal-700" aria-hidden="true" />
           <h3 className="mt-4 font-semibold text-slate-950">{bank.pastExams.length === 1 ? bank.pastExams[0]!.title : "Published Exams"}</h3>
           <p className="mt-2 text-sm leading-6 text-slate-600">{bank.pastExams.length === 1
-            ? `${bank.pastExams[0]!.questionCount} questions · ${bank.pastExams[0]!.timeLimitMinutes ? `${bank.pastExams[0]!.timeLimitMinutes} minute limit` : "No fixed time limit"}`
+            ? `${bank.pastExams[0]!.questionCount} questions · ${bank.pastExams[0]!.timeLimitMinutes ?? 60} minute admin-set limit`
             : `${bank.pastExams.length} exams available by year and session`}</p>
           <span className="lhcc-card-footer text-sm font-semibold text-teal-700">{bank.pastExams.length === 1 ? "Start exam" : "Choose an exam"} →</span>
         </Link>}
