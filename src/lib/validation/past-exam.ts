@@ -26,6 +26,7 @@ export const pastExamDraftSchema = z.object({
   session: z.string().max(200), timeLimitMinutes: z.number().int().min(1).max(1440).nullable(),
   provenance: z.string().trim().min(1).max(3000),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
+  publishedQuestionCount: z.number().int().min(0).optional(),
   questions: z.array(importQuestionSchema).max(1000),
 }).superRefine((exam, ctx) => {
   if (new Set(exam.questions.map(q => q.id)).size !== exam.questions.length) ctx.addIssue({ code: "custom", message: "Question IDs must be unique." });
