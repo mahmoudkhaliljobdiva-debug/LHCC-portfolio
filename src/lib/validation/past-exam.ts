@@ -24,6 +24,7 @@ export const pastExamDraftSchema = z.object({
   id: z.uuid(), bankId: contentId, sourceId: z.uuid().nullable(),
   title: z.string().trim().min(1).max(500), year: z.number().int().min(1900).max(2200).nullable(),
   session: z.string().max(200), timeLimitMinutes: z.number().int().min(1).max(1440).nullable(),
+  publishedQuestionCount: z.number().int().min(0).optional(),
   provenance: z.string().trim().min(1).max(3000),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
   questions: z.array(importQuestionSchema).max(1000),

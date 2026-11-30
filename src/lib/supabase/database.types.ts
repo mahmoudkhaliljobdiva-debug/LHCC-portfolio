@@ -1241,6 +1241,7 @@ export type Database = {
         Returns: undefined
       }
       save_past_exam: { Args: { payload: Json }; Returns: string }
+      set_past_exam_timer: { Args: { target_exam_id: string; target_minutes: number }; Returns: undefined }
       save_portfolio_content: { Args: { payload: Json }; Returns: undefined }
       save_shared_exam: { Args: { payload: Json }; Returns: undefined }
       save_specialty: { Args: { payload: Json }; Returns: string }
