@@ -10,11 +10,11 @@ export default async function Page({ params,searchParams }: { params: Promise<{ 
   const past = source === "PAST" ? bank.pastExams.find(e => e.id===query.sourceId) : null; const clinical = source === "CASE" ? bank.cases.find(c => c.id===query.sourceId) : null;
   const shared = source === "SHARED" ? bank.sharedExams.find(e=>e.id===query.sourceId) : null;
   if ((source === "PAST" && !past) || (source === "CASE" && !clinical) || (source === "SHARED" && !shared)) notFound();
-  // Every published exam definition is an admin-timed session. Students may
-  // configure their own pace only for question-bank learning sessions.
+  // Published Past and Shared Exam definitions always own the timer, regardless
+  // of specialty or the name of the exam. Students cannot override it.
   const adminTimer = source === "PAST" || source === "SHARED";
-  const publishedMinutes = adminTimer ? (past?.timeLimitMinutes ?? shared?.timeLimitMinutes ?? 60) : null;
-  const initial: LearningSetup = { bankId,source:source as LearningSetup["source"],sourceId:past?.id ?? clinical?.id ?? shared?.id ?? chapter?.id ?? null,mode:adminTimer ? "EXAM" : ["ALL","CASE","CHAPTER"].includes(source) ? "PRACTICE" : "EXAM",count:Math.max(1,Math.min(bank.generation.defaultCount,bank.examCount)),timeLimitMinutes:publishedMinutes,
+  const configuredMinutes = adminTimer ? (past?.timeLimitMinutes ?? shared?.timeLimitMinutes ?? 60) : null;
+  const initial: LearningSetup = { bankId,source:source as LearningSetup["source"],sourceId:past?.id ?? clinical?.id ?? shared?.id ?? chapter?.id ?? null,mode:["ALL","CASE","CHAPTER"].includes(source) ? "PRACTICE" : "EXAM",count:Math.max(1,Math.min(bank.generation.defaultCount,bank.examCount)),timeLimitMinutes:configuredMinutes,
     ...(source === "RANDOM" ? { prioritizeIncorrect: bank.generation.prioritizeIncorrect } : {}) };
-  return <ExamSetup initial={initial} adminTimer={adminTimer} title={past?.title ?? clinical?.title ?? shared?.title ?? chapter?.title ?? (source === "ALL" ? "Complete Question Bank" : "AI-Generated Exam")} year={past?.year ?? null} available={past?.questionCount ?? clinical?.questionCount ?? shared?.questionCount ?? chapter?.questionCount ?? bank.available} />;
+  return <ExamSetup initial={initial} adminTimer={adminTimer} title={past?.title ?? clinical?.title ?? shared?.title ?? chapter?.title ?? (source === "ALL" ? "Complete Question Bank" : "AI-Generated Exam")} year={past?.year ?? null} available={past?.questionCount ?? clinical?.questionCount ?? shared?.questionCount ?? chapter?.questionCount ?? bank.available} unfinishedAttemptId={bank.attempts.find(a => a.status === "IN_PROGRESS" && a.mode === "EXAM")?.id} />;
 }
