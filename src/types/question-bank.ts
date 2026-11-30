@@ -8,6 +8,7 @@ export interface AdminQuestionBank {
   readonly displayOrder?: number;
   readonly imageUrl?: string | null;
   readonly price: number;
+  readonly mockExamQuestionCount?: number;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
