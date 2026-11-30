@@ -29,6 +29,6 @@ export const examBankSchema = z.object({
   pastExams: z.array(z.object({ id: examId, title: z.string(), year: z.number().nullable(), session: z.string(), questionCount: z.number(), timeLimitMinutes: z.number().nullable(), completed: z.number(), bestScore: z.number().nullable() })).default([]),
   sharedExams: z.array(z.object({ id: examId, title: z.string(), questionCount: z.number().int(), timeLimitMinutes: z.number().nullable() })).default([]),
   attempts: z.array(z.object({ id: examId, status: z.enum(["IN_PROGRESS", "COMPLETED", "ABANDONED"]), mode: z.enum(["PRACTICE", "EXAM"]),
-    startedAt: z.string(), submittedAt: z.string().nullable(), totalQuestions: z.number(), score: z.number().nullable(),
+    startedAt: z.string(), submittedAt: z.string().nullable(), deadlineAt: z.string().nullable().optional(), totalQuestions: z.number(), score: z.number().nullable(),
   })),
 });

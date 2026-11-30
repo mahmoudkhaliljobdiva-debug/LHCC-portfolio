@@ -1236,6 +1236,7 @@ export type Database = {
         Args: { decision: string; reason?: string; request_id: string }
         Returns: undefined
       }
+      abandon_learning_attempt: { Args: { target_attempt_id: string }; Returns: undefined }
       save_exam_answer: {
         Args: { attempt_id: string; option_id: string; question_id: string }
         Returns: undefined

@@ -16,5 +16,7 @@ export default async function Page({ params,searchParams }: { params: Promise<{ 
   const configuredMinutes = adminTimer ? (past?.timeLimitMinutes ?? shared?.timeLimitMinutes ?? 60) : null;
   const initial: LearningSetup = { bankId,source:source as LearningSetup["source"],sourceId:past?.id ?? clinical?.id ?? shared?.id ?? chapter?.id ?? null,mode:["ALL","CASE","CHAPTER"].includes(source) ? "PRACTICE" : "EXAM",count:Math.max(1,Math.min(bank.generation.defaultCount,bank.examCount)),timeLimitMinutes:configuredMinutes,
     ...(source === "RANDOM" ? { prioritizeIncorrect: bank.generation.prioritizeIncorrect } : {}) };
-  return <ExamSetup initial={initial} adminTimer={adminTimer} title={past?.title ?? clinical?.title ?? shared?.title ?? chapter?.title ?? (source === "ALL" ? "Complete Question Bank" : "AI-Generated Exam")} year={past?.year ?? null} available={past?.questionCount ?? clinical?.questionCount ?? shared?.questionCount ?? chapter?.questionCount ?? bank.available} unfinishedAttemptId={bank.attempts.find(a => a.status === "IN_PROGRESS" && a.mode === "EXAM")?.id} />;
+  const unfinished = bank.attempts.find(attempt => attempt.status === "IN_PROGRESS");
+  const unfinishedExpired = !!unfinished?.deadlineAt && Date.parse(unfinished.deadlineAt) <= Date.now();
+  return <ExamSetup initial={initial} adminTimer={adminTimer} title={past?.title ?? clinical?.title ?? shared?.title ?? chapter?.title ?? (source === "ALL" ? "Complete Question Bank" : "AI-Generated Exam")} year={past?.year ?? null} available={past?.questionCount ?? clinical?.questionCount ?? shared?.questionCount ?? chapter?.questionCount ?? bank.available} unfinishedAttemptId={unfinished?.id} unfinishedExpired={unfinishedExpired} />;
 }
