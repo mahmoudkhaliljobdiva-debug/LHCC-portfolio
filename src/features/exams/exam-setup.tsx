@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Route } from "next";
 import { startLearningExam } from "@/actions/exams";
 import { Select } from "@/components/ui/select";
 import type { LearningSetup } from "@/types/past-exam";
 
-export function ExamSetup({ initial, title, year, available, adminTimer }: { initial: LearningSetup; title: string; year?: number | null; available: number; adminTimer: boolean }) {
+export function ExamSetup({ initial, title, year, available, adminTimer, unfinishedAttemptId }: { initial: LearningSetup; title: string; year?: number | null; available: number; adminTimer: boolean; unfinishedAttemptId?: string | undefined }) {
   const [setup,setSetup] = useState(initial); const [timed,setTimed] = useState(initial.timeLimitMinutes !== null);
   const [busy,setBusy] = useState(false); const [error,setError] = useState(""); const router = useRouter();
   async function start() {
@@ -29,6 +30,7 @@ export function ExamSetup({ initial, title, year, available, adminTimer }: { ini
         <fieldset className="mt-7"><legend className="font-semibold text-slate-950">Set your pace</legend><div className="mt-3 grid gap-3 sm:grid-cols-2">{[false,true].map(value => <label key={String(value)} className={`flex min-h-20 items-center gap-3 rounded-xl border p-4 text-sm ${timed===value ? "border-teal-600 bg-teal-50 dark:bg-slate-800" : ""}`}><input type="radio" name="timer" checked={timed===value} onChange={() => setTimed(value)} className="size-4 accent-teal-700" /><span><strong className="block text-slate-950">{value ? "Timed" : "Untimed"}</strong><span className="text-slate-600">{value ? "Server-enforced deadline" : "No countdown"}</span></span></label>)}</div></fieldset>
         {timed && <label className="mt-5 grid gap-2 text-sm font-medium text-slate-700">Time limit (minutes)<input type="number" min={1} max={1440} value={setup.timeLimitMinutes ?? ""} placeholder="Choose a time limit" onChange={e => setSetup({ ...setup,timeLimitMinutes:e.target.value ? Number(e.target.value) : null })} className="min-h-12 w-full rounded-xl border bg-slate-50 px-3" /><span className="font-normal text-slate-500">Set your own time for practice and random-question sessions.</span></label>}
       </>}
+    {unfinishedAttemptId && <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-slate-900 dark:border-amber-700 dark:bg-[#49371e] dark:text-slate-100"><p className="text-sm font-semibold">You already have an unfinished exam in this course.</p><Link href={`/student/exams/${unfinishedAttemptId}` as Route} className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 dark:border-[#b7d9e2] dark:text-[#e6edf0]">Continue existing exam</Link></div>}
     {error && <p role="alert" className="mt-5 text-sm text-rose-700 dark:text-rose-300">{error}</p>}<button disabled={busy || !available || (!adminTimer && timed && !setup.timeLimitMinutes)} onClick={() => void start()} className="mt-7 min-h-12 rounded-xl bg-teal-700 px-5 py-3 font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50 dark:bg-[#b7d9e2] dark:text-[#10232e] dark:hover:bg-[#e6edf0]">{busy ? "Starting…" : "Start session"}</button><p className="mt-4 text-sm text-slate-500">Continue an unfinished attempt before starting a different session in this bank.</p>
   </section>;
 }
