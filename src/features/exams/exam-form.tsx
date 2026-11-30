@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { ArrowLeft, ChevronRight, Clock, Check, ListChecks, LoaderCircle, ShieldCheck, BarChart3, FileCheck2 } from "lucide-react";
@@ -12,6 +12,27 @@ export function ExamForm({ exam, readOnly = false }: { exam: ExamAttempt; readOn
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null); const heading = useRef<HTMLHeadingElement>(null);
   const [index, setIndex] = useState(0);
+  // Case descriptions are a shared scenario for consecutive questions, not
+  // unrelated snippets. Keep the context visible while showing one question
+  // at a time, with progress within the current clinical case.
+  const caseGroups = useMemo(() => {
+    const groups: Array<{ start: number; end: number; title: string; description: string }> = [];
+    exam.questions.forEach((question, position) => {
+      if (!question.caseTitle) return;
+      const latest = groups[groups.length - 1];
+      if (latest && latest.end === position - 1
+        && latest.title === question.caseTitle
+        && latest.description === (question.caseDescription ?? "")) {
+        latest.end = position;
+      } else {
+        groups.push({ start: position, end: position,
+          title: question.caseTitle, description: question.caseDescription ?? "" });
+      }
+    });
+    return groups;
+  }, [exam.questions]);
+  const activeCaseIndex = caseGroups.findIndex(group => group.start <= index && group.end >= index);
+  const activeCase = activeCaseIndex >= 0 ? caseGroups[activeCaseIndex] : undefined;
   // Exam and Practice both save and reveal feedback only at final submission.
   const examMode = exam.learningMode === "EXAM" || exam.learningMode === "PRACTICE";
   const [draftReady, setDraftReady] = useState(false);
@@ -253,7 +274,15 @@ export function ExamForm({ exam, readOnly = false }: { exam: ExamAttempt; readOn
     </div>}
     <section className="min-w-0 rounded-3xl border bg-white p-5 shadow-sm sm:p-7" aria-labelledby="question-heading">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-teal-800 dark:bg-slate-800 dark:text-teal-200">Question {index+1} of {exam.totalQuestions}</span><span className="text-xs font-medium text-slate-500">Select an answer to continue automatically</span></div>
-      {question.caseTitle && <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50 p-4 dark:bg-slate-800"><h2 className="break-words font-semibold text-slate-950">{question.caseTitle}</h2><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{question.caseDescription}</p></div>}
+      {activeCase && <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50 p-4 dark:bg-slate-800">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-teal-800">
+          Clinical Case {activeCaseIndex + 1} of {caseGroups.length} · Question {index - activeCase.start + 1} of {activeCase.end - activeCase.start + 1}
+        </p>
+        <h2 className="break-words text-lg font-semibold text-slate-950">
+          {activeCaseIndex + 1}) {activeCase.title.replace(/^(?:Nursing Mock Exam|Mock Exam)\s*[—–:-]\s*/i, "")}
+        </h2>
+        {activeCase.description && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{activeCase.description}</p>}
+      </div>}
       <h2 id="question-heading" ref={heading} tabIndex={-1} className="whitespace-pre-wrap break-words text-lg font-semibold leading-7 text-slate-950 outline-none sm:text-xl">{question.text}</h2>
       {question.sourceNumber && <p className="mt-2 break-words text-sm text-slate-500">Original source question: {question.sourceNumber}</p>}
       <fieldset disabled={readOnly || expired || submitting || Boolean(saveIssue) || !draftReady} className="mt-6"><legend className="sr-only">Choose one answer</legend><div className="grid gap-3 md:grid-cols-2">{question.options.map((option,i) => <label key={option.id} className={`group flex min-h-20 cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm leading-6 text-slate-700 shadow-sm transition-[border-color,background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-600 sm:p-5 ${answerOptionTone(undefined, answers[question.id]===option.id)} ${answers[question.id]===option.id ? "ring-2 ring-teal-500/40" : "hover:border-teal-500/60 hover:shadow-md"}`}><input className="mt-1 size-5 shrink-0 accent-teal-700" type="radio" name={question.id} value={option.id} checked={answers[question.id] === option.id} onChange={() => chooseAnswer(option.id)} /><span className="flex min-w-0 gap-2"><span className="shrink-0 font-semibold">{String.fromCharCode(65+i)}.</span><span className="whitespace-pre-wrap break-words">{option.text}</span></span></label>)}</div></fieldset>
