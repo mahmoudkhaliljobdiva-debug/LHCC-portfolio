@@ -78,7 +78,15 @@ export function ExamForm({ exam, readOnly = false }: { exam: ExamAttempt; readOn
   }, [submitting]);
 
   // The validated snapshot is nonempty, and navigation only selects persisted indices.
-  const question = exam.questions[index]!; const checked = feedback[question.id];
+  const question = exam.questions[index]!;
+  const checked = feedback[question.id];
+  // Published clinical cases share a source title and description across
+  // consecutive questions; display a readable case heading and local progress.
+  const caseTitles = [...new Set(exam.questions.map(q => q.caseTitle).filter((v): v is string => Boolean(v)))];
+  const caseIndex = question.caseTitle ? caseTitles.indexOf(question.caseTitle) : -1;
+  const caseQuestions = question.caseTitle ? exam.questions.filter(q => q.caseTitle === question.caseTitle) : [];
+  const localQuestionIndex = caseQuestions.findIndex(q => q.id === question.id);
+  const caseDisplayName = question.caseTitle?.replace(/^Nursing Mock Exam\s*[—–-]\s*/i, "") ?? "";
   const expired = remaining !== null && remaining <= 0;
   const finish = useCallback(async (automatic = false) => {
     if (readOnly || submitLock.current || locks.current || (examMode && !draftReady)
@@ -251,12 +259,19 @@ export function ExamForm({ exam, readOnly = false }: { exam: ExamAttempt; readOn
       <p className="min-w-0 flex-1">Question {exam.questions.find(q => q.id === saveIssue.questionId)?.order}: {saveIssue.message} Unsaved answers will not be submitted.</p>
       <button type="button" onClick={retryAnswers} disabled={saving || checking} className="min-h-11 rounded-xl border border-rose-400 px-4 font-semibold">{saveIssue.conflict ? "Load latest saved answers" : "Retry saving"}</button>
     </div>}
-    <section className="min-w-0 rounded-3xl border bg-white p-5 shadow-sm sm:p-7" aria-labelledby="question-heading">
+    <section className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm dark:border-slate-600 dark:bg-[#172f3b] dark:text-slate-100 sm:p-7" aria-labelledby="question-heading">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-teal-800 dark:bg-slate-800 dark:text-teal-200">Question {index+1} of {exam.totalQuestions}</span><span className="text-xs font-medium text-slate-500">Select an answer to continue automatically</span></div>
-      {question.caseTitle && <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50 p-4 dark:bg-slate-800"><h2 className="break-words font-semibold text-slate-950">{question.caseTitle}</h2><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{question.caseDescription}</p></div>}
-      <h2 id="question-heading" ref={heading} tabIndex={-1} className="whitespace-pre-wrap break-words text-lg font-semibold leading-7 text-slate-950 outline-none sm:text-xl">{question.text}</h2>
+      {question.caseTitle && <aside aria-label={`Clinical case ${caseIndex + 1}`} className="mb-6 rounded-2xl border border-teal-200 bg-teal-50 p-5 text-slate-950 dark:border-[#496b7a] dark:bg-[#213e49] dark:text-slate-50">
+         <p className="text-xs font-bold uppercase tracking-wide text-teal-800 dark:text-[#b7d9e2]">Clinical Case {caseIndex + 1} of {caseTitles.length}</p>
+         <h2 className="mt-2 break-words text-xl font-semibold text-slate-950 dark:text-slate-50">{caseIndex + 1}) {caseDisplayName}</h2>
+         {question.caseDescription && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-800 dark:text-slate-100">{question.caseDescription}</p>}
+         <p className="mt-4 inline-flex rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-[#557585] dark:bg-[#172f3b] dark:text-slate-100">
+           Question {localQuestionIndex + 1} of {caseQuestions.length} in this case
+         </p>
+       </aside>}
+      <h2 id="question-heading" ref={heading} tabIndex={-1} className="whitespace-pre-wrap break-words text-lg font-semibold leading-7 text-slate-950 outline-none dark:text-slate-50 sm:text-xl">{question.text}</h2>
       {question.sourceNumber && <p className="mt-2 break-words text-sm text-slate-500">Original source question: {question.sourceNumber}</p>}
-      <fieldset disabled={readOnly || expired || submitting || Boolean(saveIssue) || !draftReady} className="mt-6"><legend className="sr-only">Choose one answer</legend><div className="grid gap-3 md:grid-cols-2">{question.options.map((option,i) => <label key={option.id} className={`group flex min-h-20 cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm leading-6 text-slate-700 shadow-sm transition-[border-color,background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-600 sm:p-5 ${answerOptionTone(undefined, answers[question.id]===option.id)} ${answers[question.id]===option.id ? "ring-2 ring-teal-500/40" : "hover:border-teal-500/60 hover:shadow-md"}`}><input className="mt-1 size-5 shrink-0 accent-teal-700" type="radio" name={question.id} value={option.id} checked={answers[question.id] === option.id} onChange={() => chooseAnswer(option.id)} /><span className="flex min-w-0 gap-2"><span className="shrink-0 font-semibold">{String.fromCharCode(65+i)}.</span><span className="whitespace-pre-wrap break-words">{option.text}</span></span></label>)}</div></fieldset>
+      <fieldset disabled={readOnly || expired || submitting || Boolean(saveIssue) || !draftReady} className="mt-6"><legend className="sr-only">Choose one answer</legend><div className="grid gap-3 md:grid-cols-2">{question.options.map((option,i) => <label key={option.id} className={`group flex min-h-20 cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm leading-6 text-slate-700 shadow-sm dark:text-slate-100 transition-[border-color,background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-600 sm:p-5 ${answerOptionTone(undefined, answers[question.id]===option.id)} ${answers[question.id]===option.id ? "ring-2 ring-teal-500/40" : "hover:border-teal-500/60 hover:shadow-md"}`}><input className="mt-1 size-5 shrink-0 accent-teal-700" type="radio" name={question.id} value={option.id} checked={answers[question.id] === option.id} onChange={() => chooseAnswer(option.id)} /><span className="flex min-w-0 gap-2"><span className="shrink-0 font-semibold">{String.fromCharCode(65+i)}.</span><span className="whitespace-pre-wrap break-words">{option.text}</span></span></label>)}</div></fieldset>
       {!readOnly && !expired && <p className="mt-4 text-xs text-slate-500">Your answers will be saved when you confirm submission. Use the question navigator below to revisit any question.</p>}
       <div className="mt-6 flex justify-end border-t pt-5">
         {index < exam.questions.length - 1
