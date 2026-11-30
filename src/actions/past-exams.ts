@@ -20,6 +20,23 @@ export async function savePastExam(input: unknown): Promise<ServerResult<string>
     return { ok: true, data };
   } catch { return { ok: false, error: { code: "INTERNAL_ERROR", message: "Unable to save the exam." } }; }
 }
+/** Update an admin-owned timer without ever touching published exam questions. */
+export async function setPastExamTimer(examId: string, minutes: number): Promise<ServerResult<null>> {
+  const auth = await authorizeActiveAdmin();
+  if (!auth.ok) return auth;
+  if (!z.uuid().safeParse(examId).success || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    return { ok:false, error:{ code:"VALIDATION_ERROR", message:"Set a timer between 1 and 1440 minutes." } };
+  }
+  try {
+    const db = await createClient();
+    const { error } = await db.rpc("set_past_exam_timer", { target_exam_id: examId, target_minutes: minutes });
+    if (error) return { ok:false, error:{ code:"CONFLICT", message:"Unable to save exam timer. No questions were changed." } };
+    revalidatePath("/admin", "layout"); revalidatePath("/student", "layout");
+    return { ok:true, data:null };
+  } catch {
+    return { ok:false, error:{ code:"INTERNAL_ERROR", message:"Unable to save exam timer." } };
+  }
+}
 export async function registerExamSource(input: unknown): Promise<ServerResult<string>> {
   const auth = await authorizeActiveAdmin(); if (!auth.ok) return auth;
   const parsed = z.object({ id: z.uuid(), bankId: z.string().min(1).max(200), filename: z.string().min(1).max(500), storagePath: z.string().min(1).max(1000), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().safeParse(input);
