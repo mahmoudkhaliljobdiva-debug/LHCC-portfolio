@@ -238,11 +238,30 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
 }
 
 interface UserRowData { readonly user: PlatformUser; readonly effectiveStatus: EffectiveUserStatus }
-interface RowActions { readonly row: UserRowData; readonly usage?: UserUsageSummary | undefined; readonly onEdit: () => void; readonly onActivate: () => void; readonly onDeactivate: () => void }
+interface RowActions {
+  readonly row: UserRowData;
+  readonly usage?: UserUsageSummary | undefined;
+  readonly onEdit: () => void;
+  readonly onActivate: () => void;
+  readonly onDeactivate: () => void;
+  readonly onDelete: () => void;
+}
 
-function UserTableRow(props: RowActions) {
-  const { row } = props;
-  return <tr className="users-table-row group border-t bg-white hover:bg-slate-50 aria-selected:bg-teal-50"><td className="users-sticky-cell sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] bg-white px-5 py-4 font-semibold whitespace-normal break-normal text-slate-900 group-hover:bg-slate-50 group-aria-selected:bg-teal-50">{row.user.fullName}</td><td className="min-w-64 whitespace-nowrap px-5 py-4 text-slate-600" title={row.user.email}>{row.user.email}</td><td className="whitespace-nowrap px-5 py-4"><RoleBadge role={row.user.role} /></td><td className="whitespace-nowrap px-5 py-4"><StatusBadge status={row.effectiveStatus} /></td><td className="whitespace-nowrap px-5 py-4 text-slate-600">{formatDate(row.user.activationStartDate)}</td><td className="whitespace-nowrap px-5 py-4 text-slate-600">{formatDate(row.user.expirationDate)}</td><td className="whitespace-nowrap px-5 py-4 text-slate-600">{remainingLabel(row.user, row.effectiveStatus)}</td><td className="min-w-[180px] whitespace-nowrap px-5 py-4"><UsageSummary usage={props.usage} /></td><td className="min-w-[240px] px-5 py-4"><Actions {...props} /></td></tr>;
+function UserTableRow(props: RowActions & { readonly specialty: string }) {
+  const { row, specialty } = props;
+  const cell = "whitespace-nowrap px-4 py-3.5 align-middle";
+  return <tr className="users-table-row group border-t border-slate-200 bg-white transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+    <th scope="row" className="users-sticky-cell sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] bg-white px-4 py-3.5 text-left font-semibold break-words text-slate-950 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-50 dark:group-hover:bg-slate-800">{row.user.fullName}</th>
+    <td className={`${cell} max-w-[260px] truncate text-slate-600 dark:text-slate-300`} title={row.user.email}>{row.user.email}</td>
+    <td className={cell}><RoleBadge role={row.user.role} /></td>
+    <td className={`${cell} text-slate-800 dark:text-slate-100`}>{specialty}</td>
+    <td className={cell}><StatusBadge status={row.effectiveStatus} /></td>
+    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.activationStartDate)}</td>
+    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.expirationDate)}</td>
+    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{remainingLabel(row.user, row.effectiveStatus)}</td>
+    <td className={`${cell} min-w-[165px]`}><UsageSummary usage={props.usage} /></td>
+    <td className={`${cell} min-w-[350px]`}><Actions {...props} /></td>
+  </tr>;
 }
 
 function RoleBadge({ role }: { readonly role: ManagedUserRole }) { return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700">{role}</span>; }
@@ -251,12 +270,34 @@ function UsageSummary({ usage }: { readonly usage?: UserUsageSummary | undefined
 
 function Actions(props: RowActions) {
   const active = props.row.effectiveStatus === "active" || props.row.effectiveStatus === "expiring-soon";
-  const portalLabel = props.row.user.role === "student" ? "Open Student Portal" : "Open Teacher Portal";
-  return <div className="flex flex-wrap items-center justify-end gap-1.5">{active ? <button type="button" onClick={props.onDeactivate} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border p-2 text-rose-700" aria-label={`Deactivate ${props.row.user.fullName}`} title="Deactivate"><PowerOff className="size-4" /></button> : <button type="button" onClick={props.onActivate} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border p-2 text-emerald-700" aria-label={`Reactivate ${props.row.user.fullName}`} title="Reactivate"><Power className="size-4" /></button>}<button type="button" onClick={props.onEdit} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border p-2 text-slate-600" aria-label={`Edit ${props.row.user.fullName}`} title="Edit"><Edit3 className="size-4" /></button>{props.row.user.role === "student" && <Link href={`/admin/users/${props.row.user.id}/specialty` as import("next").Route} className="inline-flex min-h-11 items-center rounded-xl border px-3 text-xs font-semibold text-teal-700" title="Assign student specialty">Specialty</Link>}
-{props.row.user.role === "student" && <Link href={`/admin/users/${props.row.user.id}/activity`} className="grid size-11 place-items-center rounded-xl border text-teal-700" aria-label={`View activity for ${props.row.user.fullName}`} title="View activity"><Activity className="size-4" /></Link>}<Link prefetch={false} href={`/admin/view-as/${props.row.user.role}/${props.row.user.id}` as import("next").Route} className="mt-1 ml-auto inline-flex rounded-xl bg-teal-700 px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-white" aria-label={`${portalLabel} for ${props.row.user.fullName}`}>{portalLabel}</Link></div>;
+  const user = props.row.user;
+  const portalLabel = user.role === "student" ? "Student Portal" : "Teacher Portal";
+  const btn = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700";
+  return <div className="flex flex-wrap items-center justify-start gap-2 lg:justify-end">
+    {active
+      ? <button type="button" onClick={props.onDeactivate} className={btn} aria-label={`Deactivate ${user.fullName}`} title="Deactivate account"><PowerOff className="size-4 text-rose-700 dark:text-rose-300" aria-hidden="true" />Disable</button>
+      : <button type="button" onClick={props.onActivate} className={btn} aria-label={`Reactivate ${user.fullName}`} title="Reactivate account"><Power className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />Enable</button>}
+    <button type="button" onClick={props.onEdit} className={btn} aria-label={`Edit ${user.fullName}`}><Edit3 className="size-4" aria-hidden="true" />Edit</button>
+    {user.role === "student" && <Link href={`/admin/users/${user.id}/specialty` as import("next").Route} className={btn} title="Assign student specialty">Specialty</Link>}
+    {user.role === "student" && <Link href={`/admin/users/${user.id}/activity` as import("next").Route} className={btn} aria-label={`View activity for ${user.fullName}`}><Activity className="size-4" aria-hidden="true" />Activity</Link>}
+    <button type="button" onClick={props.onDelete} className={`${btn} border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950`} aria-label={`Delete ${user.fullName}`}><Trash2 className="size-4" aria-hidden="true" />Delete</button>
+    <Link prefetch={false} href={`/admin/view-as/${user.role}/${user.id}` as import("next").Route} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-200 dark:text-slate-950" aria-label={`Open ${portalLabel} for ${user.fullName}`}>{portalLabel}</Link>
+  </div>;
 }
 
-function Filter({ value, options, label, onChange }: { readonly value: string; readonly options: readonly (readonly [string, string])[]; readonly label: string; readonly onChange: (value: string) => void }) { return <label><span className="sr-only">{label}</span><Select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 w-full rounded-xl border bg-slate-50 px-3 text-sm">{options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}</Select></label>; }
+function Filter({ value, options, label, onChange }: { readonly value: string; readonly options: readonly (readonly [string, string])[]; readonly label: string; readonly onChange: (value: string) => void }) {
+  return <label className="grid min-w-0 gap-1.5">
+    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</span>
+    <Select value={value} onChange={event => onChange(event.target.value)}
+      className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:text-sm">
+      {options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
+    </Select>
+  </label>;
+}
+function specialtyLabel(user: PlatformUser, names: ReadonlyMap<string, string>): string {
+  if (user.role !== "student") return "—";
+  return user.specialtyId ? names.get(user.specialtyId) ?? "Unrecognized" : "Unassigned";
+}
 function isEffectivelyActive(user: PlatformUser): boolean { return ["active", "expiring-soon"].includes(getEffectiveUserStatus(user)); }
 function remainingLabel(user: PlatformUser, status: EffectiveUserStatus): string { if (status === "expired") return "Expired"; if (status === "inactive") return "Inactive"; if (user.role === "student") return "No account expiration"; if (!user.expirationDate) return "Not configured"; const days = getRemainingDays(user.expirationDate); return `${days} ${days === 1 ? "day" : "days"}`; }
 function formatDate(value: string | null): string { if (!value) return "Not configured"; return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(value.includes("T") ? value : `${value}T00:00:00`)); }
