@@ -218,24 +218,33 @@ export async function deleteManagedUser(input: { userId: string; confirmEmail: s
     }
 
     // Refuse cascades that could erase study answers, access, payments or audit data.
-    const references = [
-      ["question_attempts", "student_id"], ["wallet_transactions", "user_id"],
-      ["wallet_transactions", "created_by"], ["user_bank_access", "user_id"],
-      ["user_bank_access", "granted_by"], ["user_bank_access_requests", "user_id"],
-      ["user_bank_access_requests", "reviewed_by"],
-      ["course_package_access", "user_id"], ["course_package_access", "granted_by"],
-      ["course_package_access_requests", "user_id"],
-      ["course_package_access_requests", "reviewed_by"],
-      ["teacher_bank_assignments", "teacher_id"], ["teacher_bank_assignments", "assigned_by"],
-      ["question_banks", "created_by"], ["shared_exams", "created_by"],
-      ["exam_sources", "uploaded_by"], ["lesson_documents", "uploaded_by"],
-      ["lesson_documents", "reviewed_by"], ["profiles", "created_by"],
-    ] as const;
-    const counts = await Promise.all(references.map(async ([table, column]) => {
-      const { count, error } = await admin.from(table).select("*", { count: "exact", head: true }).eq(column, parsed.data.userId);
-      if (error || count === null) throw new Error("Cannot verify linked records.");
-      return count;
-    }));
+    // Each typed query checks one known relation. Fail closed on a missing table,
+    // permissions error, or unknown count so no history is cascaded.
+    const references = await Promise.all([
+      admin.from("question_attempts").select("*", { count: "exact", head: true }).eq("student_id", parsed.data.userId),
+      admin.from("wallet_transactions").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("wallet_transactions").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("user_bank_access").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("user_bank_access").select("*", { count: "exact", head: true }).eq("granted_by", parsed.data.userId),
+      admin.from("user_bank_access_requests").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("user_bank_access_requests").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("course_package_access").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("course_package_access").select("*", { count: "exact", head: true }).eq("granted_by", parsed.data.userId),
+      admin.from("course_package_access_requests").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("course_package_access_requests").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("teacher_bank_assignments").select("*", { count: "exact", head: true }).eq("teacher_id", parsed.data.userId),
+      admin.from("teacher_bank_assignments").select("*", { count: "exact", head: true }).eq("assigned_by", parsed.data.userId),
+      admin.from("question_banks").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("shared_exams").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("exam_sources").select("*", { count: "exact", head: true }).eq("uploaded_by", parsed.data.userId),
+      admin.from("lesson_documents").select("*", { count: "exact", head: true }).eq("uploaded_by", parsed.data.userId),
+      admin.from("lesson_documents").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("profiles").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+    ]);
+    if (references.some(result => result.error || result.count === null)) {
+      return failure("INTERNAL_ERROR", "Cannot verify linked records; deletion was not attempted.");
+    }
+    const counts = references.map(result => result.count ?? 0);
     if (counts.some(count => count > 0)) {
       return failure("CONFLICT", "This user has study progress, approvals, transactions, assignments or audit records. Nothing was deleted. Deactivate the account instead to preserve history.");
     }
