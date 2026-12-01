@@ -191,22 +191,40 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
       {success && <div role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{success}</div>}
       {pageError && <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">{pageError}</div>}
 
-      <section className="mt-6 overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <div className="grid gap-3 border-b p-5 md:grid-cols-2 xl:grid-cols-[1fr_180px_190px_190px]">
-          <label className="relative"><span className="sr-only">Search by name or email</span><Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or email" className="h-10 w-full rounded-xl border bg-slate-50 pr-3 pl-9 text-sm" /></label>
+      <section className="mt-6 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="grid min-w-0 gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-5 dark:border-slate-700">
+          <label className="grid min-w-0 gap-1.5"><span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Search users</span><span className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or email" className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 pr-3 pl-9 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white sm:text-sm" /></span></label>
           <Filter value={roleFilter} onChange={(value) => {
             const nextRole = value === "student" || value === "teacher" ? value : "all";
             router.replace(nextRole === "all" ? "/admin/users" : `/admin/users?role=${nextRole.toUpperCase()}`, { scroll: false });
-          }} options={[["all", "All roles"], ["student", "Students"], ["teacher", "Teachers"]]} label="Role filter" />
-          <Filter value={statusFilter} onChange={(value) => setStatusFilter(value as "all" | EffectiveUserStatus)} options={[["all", "All statuses"], ["active", "Active"], ["inactive", "Inactive"], ["expired", "Expired"], ["expiring-soon", "Expiring soon"]]} label="Status filter" />
-          <Filter value={sort} onChange={(value) => setSort(value as SortKey)} options={[["name", "Sort: Name"], ["role", "Sort: Role"], ["status", "Sort: Status"], ["expiration", "Sort: Expiration"]]} label="Sort users" />
+          }} options={[["all", "All roles"], ["student", "Students"], ["teacher", "Teachers"]]} label="Role" />
+          <Filter value={statusFilter} onChange={(value) => setStatusFilter(value as "all" | EffectiveUserStatus)} options={[["all", "All statuses"], ["active", "Active"], ["inactive", "Inactive"], ["expired", "Expired"], ["expiring-soon", "Expiring soon"]]} label="Status" />
+          <Filter value={specialtyFilter} onChange={setSpecialtyFilter} options={specialtyOptions} label="Specialty" />
+          <Filter value={sort} onChange={(value) => setSort(value as SortKey)} options={[["name", "Sort: Name"], ["role", "Sort: Role"], ["status", "Sort: Status"], ["specialty", "Sort: Specialty"], ["expiration", "Sort: Expiration"]]} label="Sort by" />
         </div>
 
         {rows.length === 0 ? (
           <div className="px-6 py-16 text-center"><Users className="mx-auto size-9 text-slate-400" /><h2 className="mt-4 font-semibold text-slate-900">{pageError ? "Users could not be loaded." : roleFilter === "student" ? "No students match the selected filters." : "No users found."}</h2></div>
         ) : (
           <>
-            <div className="table-scroll-region" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}><table className="w-full min-w-[1520px] text-left text-sm"><caption className="sr-only">Student and teacher account management</caption><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["User", "Email", "Role", "Status", "Activation", "Expiration", "Remaining", "Usage", "Actions"].map((heading, index) => <th scope="col" key={heading} className={cn("whitespace-nowrap px-5 py-3 font-medium", index === 0 && "sticky left-0 z-20 w-[200px] min-w-[200px] bg-slate-50")}>{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <UserTableRow key={row.user.id} row={row} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} />)}</tbody></table></div>
+            <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:hidden" aria-label="Users, mobile cards">
+              {rows.map(row => <article key={row.user.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1"><h2 className="break-words font-semibold text-slate-950 dark:text-slate-50">{row.user.fullName}</h2><p className="mt-1 break-all text-sm text-slate-600 dark:text-slate-300">{row.user.email}</p></div>
+                  <StatusBadge status={row.effectiveStatus} />
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Role</dt><dd className="mt-1"><RoleBadge role={row.user.role} /></dd></div>
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Specialty</dt><dd className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{specialtyLabel(row.user, specialtyNames)}</dd></div>
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Activation</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{formatDate(row.user.activationStartDate)}</dd></div>
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Expiration</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{formatDate(row.user.expirationDate)}</dd></div>
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Remaining</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{remainingLabel(row.user, row.effectiveStatus)}</dd></div>
+                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Activity</dt><dd className="mt-1"><UsageSummary usage={usageByUser.get(row.user.id)} /></dd></div>
+                </dl>
+                <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><Actions row={row} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} /></div>
+              </article>)}
+            </div>
+            <div className="table-scroll-region hidden lg:block" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}><table className="w-full min-w-[1710px] border-collapse text-left text-sm align-middle"><caption className="sr-only">Student and teacher account management</caption><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["User", "Email", "Role", "Specialty", "Status", "Activation", "Expiration", "Remaining", "Usage", "Actions"].map((heading, index) => <th scope="col" key={heading} className={cn("whitespace-nowrap px-4 py-3.5 align-middle font-semibold", index === 0 && "sticky left-0 z-20 w-[200px] min-w-[200px] bg-slate-50")}>{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <UserTableRow key={row.user.id} row={row} specialty={specialtyLabel(row.user, specialtyNames)} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} />)}</tbody></table></div>
           </>
         )}
       </section>
@@ -214,6 +232,7 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
       {dialog && <UserFormDialog state={dialog} users={users} banks={banks} onCancel={() => setDialog(null)} onSave={saveUser} />}
       {deactivateTarget && <DeactivateDialog user={deactivateTarget} onCancel={() => setDeactivateTarget(null)} onConfirm={confirmDeactivation} />}
       {reactivateTarget && <ReactivateDialog user={reactivateTarget} onCancel={() => setReactivateTarget(null)} onConfirm={confirmReactivation} />}
+      {deleteTarget && <DeleteUserDialog user={deleteTarget} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />}
     </div>
   );
 }
