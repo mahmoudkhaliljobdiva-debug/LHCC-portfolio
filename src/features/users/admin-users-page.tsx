@@ -347,7 +347,7 @@ function UserTableRow(props: RowActions & { readonly specialty: string; readonly
       </th>;
       return <td key={id} style={{ minWidth: definition?.minWidth }}
         className={cn(cell, id === "actions" && "whitespace-normal", id === "email" && "max-w-[285px]")}>
-        <UserColumnValue id={id} specialty={specialty} {...props} />
+        <UserColumnValue {...props} id={id} />
       </td>;
     })}
   </tr>;
