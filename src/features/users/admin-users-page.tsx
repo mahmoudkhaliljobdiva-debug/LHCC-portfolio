@@ -179,9 +179,9 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {summaryCards.map(({ label, value, icon: Icon }) => (
-          <article key={label} className="lhcc-card-stack rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
+          <article key={label} className="lhcc-card-stack rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6">
             <div className="flex items-center justify-between">
-              <div><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p></div>
+              <div><p className="text-sm text-slate-500 dark:text-slate-300">{label}</p><p className="mt-2 text-2xl font-semibold text-slate-950 dark:text-slate-50">{value}</p></div>
               <span className="grid size-10 place-items-center rounded-xl bg-teal-50 text-teal-700"><Icon className="size-5" /></span>
             </div>
           </article>
@@ -224,7 +224,7 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
                 <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><Actions row={row} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} /></div>
               </article>)}
             </div>
-            <div className="table-scroll-region hidden lg:block" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}><table className="w-full min-w-[1710px] border-collapse text-left text-sm align-middle"><caption className="sr-only">Student and teacher account management</caption><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["User", "Email", "Role", "Specialty", "Status", "Activation", "Expiration", "Remaining", "Usage", "Actions"].map((heading, index) => <th scope="col" key={heading} className={cn("whitespace-nowrap px-4 py-3.5 align-middle font-semibold", index === 0 && "sticky left-0 z-20 w-[200px] min-w-[200px] bg-slate-50")}>{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <UserTableRow key={row.user.id} row={row} specialty={specialtyLabel(row.user, specialtyNames)} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} />)}</tbody></table></div>
+            <div className="table-scroll-region hidden lg:block" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}><table className="w-full min-w-[1710px] border-collapse text-left text-sm align-middle"><caption className="sr-only">Student and teacher account management</caption><thead className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300"><tr>{["User", "Email", "Role", "Specialty", "Status", "Activation", "Expiration", "Remaining", "Usage", "Actions"].map((heading, index) => <th scope="col" key={heading} className={cn("whitespace-nowrap px-4 py-3.5 align-middle font-semibold", index === 0 && "sticky left-0 z-20 w-[200px] min-w-[200px] bg-slate-50 dark:bg-slate-800")}>{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <UserTableRow key={row.user.id} row={row} specialty={specialtyLabel(row.user, specialtyNames)} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} />)}</tbody></table></div>
           </>
         )}
       </section>
@@ -264,9 +264,9 @@ function UserTableRow(props: RowActions & { readonly specialty: string }) {
   </tr>;
 }
 
-function RoleBadge({ role }: { readonly role: ManagedUserRole }) { return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700">{role}</span>; }
-function StatusBadge({ status }: { readonly status: EffectiveUserStatus }) { const labels = { active: "Active", inactive: "Inactive", expired: "Expired", "expiring-soon": "Expires Soon" }; return <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", status === "active" ? "bg-emerald-50 text-emerald-700" : status === "expiring-soon" ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700")}>{labels[status]}</span>; }
-function UsageSummary({ usage }: { readonly usage?: UserUsageSummary | undefined }) { return <div className="text-xs leading-5 text-slate-500"><p className="font-medium text-slate-700">{usage ? `${usage.questionsAnswered} answers · ${usage.accuracy}%` : "No activity"}</p><p>{usage ? `${usage.attemptsCount} attempts` : "No attempts recorded"}</p></div>; }
+function RoleBadge({ role }: { readonly role: ManagedUserRole }) { return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700 dark:bg-sky-950 dark:text-sky-200">{role}</span>; }
+function StatusBadge({ status }: { readonly status: EffectiveUserStatus }) { const labels = { active: "Active", inactive: "Inactive", expired: "Expired", "expiring-soon": "Expires Soon" }; return <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", status === "active" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200" : status === "expiring-soon" ? "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200" : "bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-200")}>{labels[status]}</span>; }
+function UsageSummary({ usage }: { readonly usage?: UserUsageSummary | undefined }) { return <div className="text-xs leading-5 text-slate-500 dark:text-slate-400"><p className="font-medium text-slate-700 dark:text-slate-200">{usage ? `${usage.questionsAnswered} answers · ${usage.accuracy}%` : "No activity"}</p><p>{usage ? `${usage.attemptsCount} attempts` : "No attempts recorded"}</p></div>; }
 
 function Actions(props: RowActions) {
   const active = props.row.effectiveStatus === "active" || props.row.effectiveStatus === "expiring-soon";
