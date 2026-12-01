@@ -6,6 +6,7 @@ export type EffectiveUserStatus = UserAccountStatus | "expiring-soon";
 
 export interface PlatformUser {
   readonly teacherBankIds?: readonly string[];
+  readonly specialtyId: string | null;
   readonly id: string;
   readonly fullName: string;
   readonly email: string;
