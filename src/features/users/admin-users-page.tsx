@@ -334,21 +334,39 @@ interface RowActions {
   readonly onDelete: () => void;
 }
 
-function UserTableRow(props: RowActions & { readonly specialty: string }) {
-  const { row, specialty } = props;
+function UserTableRow(props: RowActions & { readonly specialty: string; readonly columns: readonly UserColumnId[] }) {
+  const { row, specialty, columns } = props;
   const cell = "whitespace-nowrap px-4 py-3.5 align-middle";
   return <tr className="users-table-row group border-t border-slate-200 bg-white transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
-    <th scope="row" className="users-sticky-cell sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] bg-white px-4 py-3.5 text-left font-semibold break-words text-slate-950 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-50 dark:group-hover:bg-slate-800">{row.user.fullName}</th>
-    <td className={`${cell} max-w-[260px] truncate text-slate-600 dark:text-slate-300`} title={row.user.email}>{row.user.email}</td>
-    <td className={cell}><RoleBadge role={row.user.role} /></td>
-    <td className={`${cell} text-slate-800 dark:text-slate-100`}>{specialty}</td>
-    <td className={cell}><StatusBadge status={row.effectiveStatus} /></td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.activationStartDate)}</td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.expirationDate)}</td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{remainingLabel(row.user, row.effectiveStatus)}</td>
-    <td className={`${cell} min-w-[165px]`}><UsageSummary usage={props.usage} /></td>
-    <td className={`${cell} min-w-[350px]`}><Actions {...props} /></td>
+    {columns.map((id, index) => {
+      const definition = USER_COLUMN_DEFINITIONS.find(column => column.id === id);
+      if (id === "user") return <th key={id} scope="row" style={{ minWidth: definition?.minWidth }}
+        className={cn("users-sticky-cell w-[200px] max-w-[220px] bg-white px-4 py-3.5 text-left align-middle font-semibold break-words text-slate-950 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-50 dark:group-hover:bg-slate-800",
+          index === 0 && "sticky left-0 z-10")}>
+        {row.user.fullName}
+      </th>;
+      return <td key={id} style={{ minWidth: definition?.minWidth }}
+        className={cn(cell, id === "actions" && "whitespace-normal", id === "email" && "max-w-[285px]")}>
+        <UserColumnValue id={id} specialty={specialty} {...props} />
+      </td>;
+    })}
   </tr>;
+}
+
+function UserColumnValue(props: RowActions & { readonly id: UserColumnId; readonly specialty: string }) {
+  const { id, row, usage, specialty } = props;
+  switch (id) {
+    case "user": return row.user.fullName;
+    case "email": return <span className="block max-w-[270px] truncate text-slate-600 dark:text-slate-300" title={row.user.email}>{row.user.email}</span>;
+    case "role": return <RoleBadge role={row.user.role} />;
+    case "specialty": return <span className="text-slate-800 dark:text-slate-100">{specialty}</span>;
+    case "status": return <StatusBadge status={row.effectiveStatus} />;
+    case "activation": return <span className="text-slate-600 dark:text-slate-300">{formatDate(row.user.activationStartDate)}</span>;
+    case "expiration": return <span className="text-slate-600 dark:text-slate-300">{formatDate(row.user.expirationDate)}</span>;
+    case "remaining": return <span className="text-slate-600 dark:text-slate-300">{remainingLabel(row.user, row.effectiveStatus)}</span>;
+    case "usage": return <UsageSummary usage={usage} />;
+    case "actions": return <Actions {...props} />;
+  }
 }
 
 function RoleBadge({ role }: { readonly role: ManagedUserRole }) { return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700 dark:bg-sky-950 dark:text-sky-200">{role}</span>; }
