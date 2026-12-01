@@ -1,6 +1,6 @@
 "use client";
 
-import { Select } from "@/components/ui/select";
+import { AdminFilterSelect } from "@/features/users/admin-filter-select";
 
 import { Activity, Columns3, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -391,13 +391,7 @@ function Actions(props: RowActions) {
 }
 
 function Filter({ value, options, label, onChange }: { readonly value: string; readonly options: readonly (readonly [string, string])[]; readonly label: string; readonly onChange: (value: string) => void }) {
-  return <label className="grid min-w-0 gap-1.5">
-    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</span>
-    <Select value={value} onChange={event => onChange(event.target.value)}
-      className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:text-sm">
-      {options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}
-    </Select>
-  </label>;
+  return <AdminFilterSelect value={value} options={options} label={label} onChange={onChange} />;
 }
 function specialtyLabel(user: PlatformUser, names: ReadonlyMap<string, string>): string {
   if (user.role !== "student") return "—";
