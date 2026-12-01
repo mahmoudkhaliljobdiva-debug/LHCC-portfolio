@@ -67,7 +67,7 @@ export function ManageUserColumnsDialog({ current, onSave, onCancel }: {
 
   return <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="manage-user-columns-heading"
     onCancel={event => { event.preventDefault(); onCancel(); }}
-    className="m-auto flex max-h-[min(92dvh,820px)] w-[min(430px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/55 dark:border-slate-600 dark:bg-[#172f3b] dark:text-slate-100">
+    className="m-auto max-h-[min(92dvh,820px)] w-[min(430px,calc(100vw-24px))] max-w-none flex-col overflow-hidden open:flex rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/55 dark:border-slate-600 dark:bg-[#172f3b] dark:text-slate-100">
     <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-600">
       <div className="min-w-0">
         <h2 id="manage-user-columns-heading" className="text-base font-semibold text-slate-950 dark:text-slate-50">Manage Columns</h2>
