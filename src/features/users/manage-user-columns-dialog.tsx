@@ -100,9 +100,11 @@ export function ManageUserColumnsDialog({ current, onSave, onCancel }: {
           <button type="button" role="switch" aria-checked={item.enabled} disabled={definition.required}
             aria-label={`${definition.label} column`} title={definition.required ? "This column is always visible" : item.enabled ? "Hide column" : "Show column"}
             onClick={() => toggle(item.id)}
-            className={`relative h-7 w-12 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-75 ${item.enabled
+            className="grid h-11 w-12 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-75">
+            <span aria-hidden="true" className={`relative h-6 w-11 rounded-full transition-colors ${item.enabled
               ? "bg-blue-500 dark:bg-blue-400" : "bg-slate-300 dark:bg-slate-600"}`}>
-            <span aria-hidden="true" className={`pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${item.enabled ? "translate-x-5" : ""}`} />
+              <span className={`pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${item.enabled ? "translate-x-5" : ""}`} />
+            </span>
           </button>
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">
             {definition.label}
