@@ -20,7 +20,9 @@ export function AdminQuestionBankList() {
   const [deleteBank, setDeleteBank] = useState<AdminQuestionBank | null>(null);
   const [notice, setNotice] = useState<{ readonly type: "success" | "error"; readonly message: string } | null>(null);
 
-  const banks = useMemo(() => [...store.banks].sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name)), [store.banks]);
+  const banks = useMemo(() => [...store.banks]
+    .filter(bank => store.getQuestionsByBankId(bank.id).length > 0 || (bank.mockExamQuestionCount ?? 0) === 0)
+    .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name)), [store.banks, store.questions]);
 
   if (!store.isReady) return <div className="h-80 animate-pulse rounded-2xl border bg-white" aria-label="Loading question banks" />;
 
@@ -47,15 +49,18 @@ export function AdminQuestionBankList() {
   return (
     <div>
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div><p className="text-sm font-semibold text-teal-700">Content management</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Question banks</h1><p className="mt-2 text-sm text-slate-500">Create banks and manage their single-choice questions.</p></div>
-        <button type="button" onClick={() => router.push("/admin/exam-tracks")} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-800"><Plus className="size-4" aria-hidden="true" />Add Exam Track</button>
+        <div><p className="text-sm font-semibold text-teal-700">Content management</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Question banks</h1><p className="mt-2 text-sm text-slate-500">Concept question banks use a different question selection for each student attempt. Published Mock Exams are managed separately.</p></div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <button type="button" onClick={() => router.push("/admin/mock-exams")} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-teal-800 dark:border-slate-600 dark:bg-slate-900 dark:text-teal-200">View Mock Exams</button>
+          <button type="button" onClick={() => setDialog({ mode: "add" })} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-800"><Plus className="size-4" aria-hidden="true" />Add Concept Bank</button>
+        </div>
       </div>
 
       {notice && <div role={notice.type === "error" ? "alert" : "status"} className={cn("mb-6 rounded-xl border px-4 py-3 text-sm font-medium", notice.type === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")}>{notice.message}</div>}
 
-      <div className="mb-5 flex items-center justify-between"><p className="text-sm font-medium text-slate-600">{banks.length} {banks.length === 1 ? "bank" : "banks"}</p></div>
+      <div className="mb-5 flex items-center justify-between"><p className="text-sm font-medium text-slate-600">{banks.length} {banks.length === 1 ? "concept bank" : "concept banks"}</p></div>
       {banks.length === 0 ? (
-        <div className="rounded-2xl border border-dashed bg-white px-6 py-16 text-center"><BookOpen className="mx-auto size-9 text-slate-400" /><h2 className="mt-4 font-semibold text-slate-900">No question banks yet</h2><p className="mt-2 text-sm text-slate-500">Add the first question bank to begin organizing questions.</p></div>
+        <div className="rounded-2xl border border-dashed bg-white px-6 py-16 text-center"><BookOpen className="mx-auto size-9 text-slate-400" /><h2 className="mt-4 font-semibold text-slate-900">No concept banks yet</h2><p className="mt-2 text-sm text-slate-500">Start a concept bank to create randomized practice exams. Mock Exams appear in their own admin menu.</p></div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {banks.map((bank) => {
@@ -66,7 +71,7 @@ export function AdminQuestionBankList() {
                 <div className="flex items-start justify-between gap-4"><span className="grid size-11 place-items-center rounded-xl bg-teal-50 text-teal-700"><BookOpen className="size-5" /></span><span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold capitalize", bank.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>{bank.status}</span></div>
                 <div className="lhcc-card-body"><h2 className="mt-5 text-lg font-semibold text-slate-950">{bank.name}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500">{bank.description}</p></div>
-                <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-xs"><div><p className="text-slate-500">Questions</p><p className="mt-1 font-semibold text-slate-900">{mockExamCount ? `${mockExamCount} mock · ${questionCount} bank` : questionCount}</p></div><div><p className="text-slate-500">Price</p><p className="mt-1 font-semibold text-slate-900">{formatAccessPrice(bank.price)}</p></div><div><p className="text-slate-500">Created</p><p className="mt-1 flex items-center gap-1 font-semibold text-slate-900"><CalendarDays className="size-3" />{formatDate(bank.createdAt)}</p></div></div>
+                <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-xs"><div><p className="text-slate-500">Questions</p><p className="mt-1 font-semibold text-slate-900">{questionCount}</p></div><div><p className="text-slate-500">Price</p><p className="mt-1 font-semibold text-slate-900">{formatAccessPrice(bank.price)}</p></div><div><p className="text-slate-500">Created</p><p className="mt-1 flex items-center gap-1 font-semibold text-slate-900"><CalendarDays className="size-3" />{formatDate(bank.createdAt)}</p></div></div>
                 <div className="lhcc-card-footer mt-4 flex flex-wrap items-center gap-2 border-t">
                   <button type="button" onClick={(event) => { event.stopPropagation(); router.push(`/admin/question-banks/${bank.id}`); }} className="mr-auto rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white">Open Bank</button>
                   <button type="button" aria-label={`Edit ${bank.name}`} onClick={(event) => { event.stopPropagation(); setDialog({ mode: "edit", bank }); setNotice(null); }} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border p-2 text-slate-600 hover:bg-slate-50"><Edit3 className="size-4" /></button>
