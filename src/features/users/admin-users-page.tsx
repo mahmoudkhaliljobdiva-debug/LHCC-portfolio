@@ -2,7 +2,7 @@
 
 import { Select } from "@/components/ui/select";
 
-import { Activity, Edit3, Plus, Power, PowerOff, Search, UserCheck, Users } from "lucide-react";
+import { Activity, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,12 +11,14 @@ import { useMemo, useState } from "react";
 import {
   createUser,
   deactivateUser,
+  deleteManagedUser,
   reactivateStudent,
   reactivateTeacher,
   updateUser,
 } from "@/actions/admin-users";
 import {
   DeactivateDialog,
+  DeleteUserDialog,
   ReactivateDialog,
   UserFormDialog,
   type UserDialogState,
@@ -26,17 +28,18 @@ import type { ServerResult } from "@/types/server-result";
 import type { EffectiveUserStatus, ManagedUserRole, PlatformUser, PlatformUserInput, UserUsageSummary } from "@/types/user-management";
 import { getEffectiveUserStatus, getRemainingDays } from "@/utils/user-activation";
 
-type SortKey = "name" | "role" | "status" | "expiration";
+type SortKey = "name" | "role" | "status" | "specialty" | "expiration";
 
 interface AdminUsersPageProps {
   readonly banks: readonly { readonly id: string; readonly name: string }[];
+  readonly specialties: readonly { readonly id: string; readonly name: string; readonly slug: string }[];
   readonly initialUsers: readonly PlatformUser[];
   readonly initialError?: string | undefined;
   readonly usage: readonly UserUsageSummary[];
   readonly initialRole: "all" | ManagedUserRole;
 }
 
-export function AdminUsersPage({ initialUsers, initialError, usage, initialRole, banks }: AdminUsersPageProps) {
+export function AdminUsersPage({ initialUsers, initialError, usage, initialRole, banks, specialties }: AdminUsersPageProps) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
   const [previousUsers, setPreviousUsers] = useState(initialUsers);
@@ -45,10 +48,16 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
   const [search, setSearch] = useState("");
   const roleFilter = initialRole;
   const [statusFilter, setStatusFilter] = useState<"all" | EffectiveUserStatus>("all");
+  const [specialtyFilter, setSpecialtyFilter] = useState("all");
+  const specialtyNames = useMemo(() => new Map(specialties.map(s => [s.id, s.name])), [specialties]);
+  const specialtyOptions: readonly (readonly [string, string])[] = [
+    ["all", "All specialties"], ...specialties.map(s => [s.id, s.name] as const), ["unassigned", "Unassigned"],
+  ];
   const [sort, setSort] = useState<SortKey>("name");
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<PlatformUser | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<PlatformUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pageError, setPageError] = useState(initialError ?? null);
   const usageByUser = useMemo(() => new Map(usage.map(item => [item.studentId, item])), [usage]);
@@ -62,13 +71,18 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
       || row.user.fullName.toLocaleLowerCase().includes(query)
       || row.user.email.toLocaleLowerCase().includes(query))
       && (roleFilter === "all" || row.user.role === roleFilter)
-      && (statusFilter === "all" || row.effectiveStatus === statusFilter);
+      && (statusFilter === "all" || row.effectiveStatus === statusFilter)
+      && (specialtyFilter === "all" ||
+          (row.user.role === "student" && (specialtyFilter === "unassigned"
+            ? row.user.specialtyId === null : row.user.specialtyId === specialtyFilter)));
   }).sort((a, b) => {
     if (sort === "name") return a.user.fullName.localeCompare(b.user.fullName);
     if (sort === "role") return a.user.role.localeCompare(b.user.role);
     if (sort === "status") return a.effectiveStatus.localeCompare(b.effectiveStatus);
+    if (sort === "specialty") return (specialtyNames.get(a.user.specialtyId ?? "") ?? "Unassigned")
+      .localeCompare(specialtyNames.get(b.user.specialtyId ?? "") ?? "Unassigned");
     return (a.user.expirationDate ?? "9999-12-31").localeCompare(b.user.expirationDate ?? "9999-12-31");
-  }), [roleFilter, search, sort, statusFilter, users]);
+  }), [roleFilter, search, sort, statusFilter, specialtyFilter, specialtyNames, users]);
 
   const stats = useMemo(() => ({
     total: users.length,
@@ -137,8 +151,21 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
     return result;
   }
 
+  async function confirmDelete(email: string): Promise<ServerResult<null>> {
+    if (!deleteTarget) return unavailableResult();
+    clearFeedback();
+    const result = await deleteManagedUser({ userId: deleteTarget.id, confirmEmail: email });
+    if (result.ok) {
+      setUsers(current => current.filter(user => user.id !== deleteTarget.id));
+      setSuccess(`Deleted unused account ${deleteTarget.fullName}. No study or financial records were erased.`);
+      setDeleteTarget(null);
+      router.refresh();
+    }
+    return result;
+  }
+
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-teal-700">Account administration</p>
