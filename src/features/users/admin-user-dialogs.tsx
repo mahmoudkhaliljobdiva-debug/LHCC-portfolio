@@ -134,6 +134,65 @@ export function ReactivateDialog({ user, onCancel, onConfirm }: { readonly user:
   return <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/55 p-4"><div role="dialog" aria-modal="true" aria-labelledby="reactivate-title" className="w-full max-w-md rounded-2xl border bg-white p-6 shadow-2xl"><h2 id="reactivate-title" className="text-lg font-semibold text-slate-950">Reactivate {user.fullName}</h2><p className="mt-2 text-sm text-slate-500">{user.role === "student" ? "Enable this account without changing course approvals." : "A new activation period begins on the server today."}</p>{error && <div role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}{user.role === "student" ? <p className="mt-5 rounded-xl bg-teal-50 p-4 text-sm text-slate-700">Student account: <strong>No account expiration</strong></p> : <label className="mt-5 grid gap-2 text-sm font-medium text-slate-700">Activation months<input type="number" min={1} max={36} value={months} onChange={(event) => setMonths(Math.min(36, Math.max(1, Number(event.target.value))))} className="h-11 rounded-xl border bg-slate-50 px-3" /></label>}{user.role === "teacher" && <p className="mt-4 text-sm text-slate-600">Preview expiration: <strong>{formatDate(expiration)}</strong></p>}<div className="mt-6 flex justify-end gap-3"><button type="button" disabled={isPending} onClick={onCancel} className="rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button><button type="button" disabled={isPending} onClick={confirm} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{isPending ? "Reactivating…" : "Reactivate"}</button></div></div></div>;
 }
 
+export function DeleteUserDialog({ user, onCancel, onConfirm }: {
+  readonly user: PlatformUser;
+  readonly onCancel: () => void;
+  readonly onConfirm: (email: string) => Promise<ServerResult<null>>;
+}) {
+  const [confirmation, setConfirmation] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const inactive = user.status === "inactive";
+  const matching = confirmation.trim().toLowerCase() === user.email.toLowerCase();
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !inactive || !matching) return;
+    setPending(true);
+    setError("");
+    try {
+      const result = await onConfirm(confirmation.trim());
+      if (!result.ok) {
+        setError(result.error.message);
+        setPending(false);
+      }
+    } catch {
+      setError("Deletion was not confirmed. Check the account and retry.");
+      setPending(false);
+    }
+  }
+  return <ModalPanel labelledBy="delete-managed-user-title" onCancel={onCancel} busy={pending}>
+    <form onSubmit={submit} className="w-full max-w-2xl rounded-2xl bg-white p-5 text-slate-900 dark:bg-slate-900 dark:text-slate-100 sm:p-7">
+      <h2 id="delete-managed-user-title" className="text-xl font-semibold text-slate-950 dark:text-slate-50">Delete user account?</h2>
+      <p className="mt-3 break-words text-sm leading-6 text-slate-600 dark:text-slate-300">
+        <strong>{user.fullName}</strong> · <span className="break-all">{user.email}</span>
+      </p>
+      <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-950 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100">
+        <strong>Permanent deletion.</strong> Only inactive accounts without exam history, access approvals,
+        financial transactions, linked content or audit records can be deleted. For existing learners,
+        use Deactivate to preserve their work.
+      </div>
+      {!inactive && <p role="alert" className="mt-4 text-sm font-semibold text-amber-800 dark:text-amber-200">
+        Deactivate this account before requesting deletion. Its exam records will still be protected.
+      </p>}
+      {error && <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-100">{error}</p>}
+      <label className="mt-5 grid min-w-0 gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+        Type the user's exact email address to confirm
+        <input type="email" autoComplete="off" spellCheck={false}
+          value={confirmation} onChange={event => setConfirmation(event.target.value)}
+          placeholder={user.email} disabled={!inactive || pending}
+          className="min-h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-950 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-50 sm:text-sm" />
+      </label>
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button type="button" onClick={onCancel} disabled={pending} className="min-h-12 rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200">Cancel</button>
+        <button type="submit" disabled={!inactive || !matching || pending}
+          className="min-h-12 rounded-xl bg-rose-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">
+          {pending ? "Checking linked records…" : "Permanently delete unused account"}
+        </button>
+      </div>
+    </form>
+  </ModalPanel>;
+}
+
 export function DeactivateDialog({ user, onCancel, onConfirm }: { readonly user: PlatformUser; readonly onCancel: () => void; readonly onConfirm: () => Promise<ServerResult<PlatformUser>> }) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState("");

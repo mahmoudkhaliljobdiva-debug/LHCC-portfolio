@@ -194,6 +194,72 @@ export async function updateUser(input: UpdateManagedUserInput): Promise<ServerR
   }
 }
 
+/** Permanently remove only an inactive account with no study or audit history. */
+export async function deleteManagedUser(input: { userId: string; confirmEmail: string }): Promise<ServerResult<null>> {
+  const authorization = await authorizeActiveAdmin();
+  if (!authorization.ok) return authorization;
+  const parsed = userIdSchema.extend({ confirmEmail: managedUserSchema.shape.email }).safeParse(input);
+  if (!parsed.success) return failure("VALIDATION_ERROR", "Enter the exact account email to confirm deletion.");
+  if (parsed.data.userId === authorization.data.id) {
+    return failure("FORBIDDEN", "You cannot delete your own administrator account.");
+  }
+
+  try {
+    const admin = createAdminClient();
+    const target = await getManagedProfile(admin, parsed.data.userId);
+    if (!target.ok) return target;
+    if (target.data.status !== "INACTIVE") {
+      return failure("CONFLICT", "Deactivate this account before deleting it.");
+    }
+    const { data: authData, error: lookupError } = await admin.auth.admin.getUserById(parsed.data.userId);
+    if (lookupError || !authData.user?.email) return failure("NOT_FOUND", "The Auth identity was not found.");
+    if (authData.user.email.trim().toLowerCase() !== parsed.data.confirmEmail.trim().toLowerCase()) {
+      return failure("VALIDATION_ERROR", "The confirmation email does not match this user.");
+    }
+
+    // Refuse cascades that could erase study answers, access, payments or audit data.
+    // Each typed query checks one known relation. Fail closed on a missing table,
+    // permissions error, or unknown count so no history is cascaded.
+    const references = await Promise.all([
+      admin.from("question_attempts").select("*", { count: "exact", head: true }).eq("student_id", parsed.data.userId),
+      admin.from("wallet_transactions").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("wallet_transactions").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("user_bank_access").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("user_bank_access").select("*", { count: "exact", head: true }).eq("granted_by", parsed.data.userId),
+      admin.from("user_bank_access_requests").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("user_bank_access_requests").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("course_package_access").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("course_package_access").select("*", { count: "exact", head: true }).eq("granted_by", parsed.data.userId),
+      admin.from("course_package_access_requests").select("*", { count: "exact", head: true }).eq("user_id", parsed.data.userId),
+      admin.from("course_package_access_requests").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("teacher_bank_assignments").select("*", { count: "exact", head: true }).eq("teacher_id", parsed.data.userId),
+      admin.from("teacher_bank_assignments").select("*", { count: "exact", head: true }).eq("assigned_by", parsed.data.userId),
+      admin.from("question_banks").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("shared_exams").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+      admin.from("exam_sources").select("*", { count: "exact", head: true }).eq("uploaded_by", parsed.data.userId),
+      admin.from("lesson_documents").select("*", { count: "exact", head: true }).eq("uploaded_by", parsed.data.userId),
+      admin.from("lesson_documents").select("*", { count: "exact", head: true }).eq("reviewed_by", parsed.data.userId),
+      admin.from("profiles").select("*", { count: "exact", head: true }).eq("created_by", parsed.data.userId),
+    ]);
+    if (references.some(result => result.error || result.count === null)) {
+      return failure("INTERNAL_ERROR", "Cannot verify linked records; deletion was not attempted.");
+    }
+    const counts = references.map(result => result.count ?? 0);
+    if (counts.some(count => count > 0)) {
+      return failure("CONFLICT", "This user has study progress, approvals, transactions, assignments or audit records. Nothing was deleted. Deactivate the account instead to preserve history.");
+    }
+
+    // Auth administration stays on the server. Any unaccounted FK or Storage
+    // ownership blocks deletion rather than allowing manual data clean-up.
+    const { error: deleteError } = await admin.auth.admin.deleteUser(parsed.data.userId);
+    if (deleteError) return failure("CONFLICT", "Could not safely delete this user. Check its linked records; no account deletion was confirmed.");
+    revalidateUsers();
+    return { ok: true, data: null };
+  } catch {
+    return failure("INTERNAL_ERROR", "Deletion was not confirmed. Please check linked records and retry.");
+  }
+}
+
 export async function deactivateUser(input: UserIdInput): Promise<ServerResult<PlatformUser>> {
   const authorization = await authorizeActiveAdmin();
   if (!authorization.ok) return authorization;
@@ -314,6 +380,7 @@ async function teacherAssignments(admin: AdminClient, teacherId: string): Promis
 function mapPlatformUser(profile: ProfileRow, email: string, teacherBankIds: readonly string[] = []): PlatformUser {
   return {
     teacherBankIds,
+    specialtyId: profile.specialty_id,
     id: profile.id,
     fullName: profile.full_name,
     email,
