@@ -161,7 +161,7 @@ export function DeleteUserDialog({ user, onCancel, onConfirm }: {
     }
   }
   return <ModalPanel labelledBy="delete-managed-user-title" onCancel={onCancel} busy={pending}>
-    <form onSubmit={submit} className="w-full max-w-2xl p-5 text-slate-900 dark:text-slate-100 sm:p-7">
+    <form onSubmit={submit} className="w-full max-w-2xl rounded-2xl bg-white p-5 text-slate-900 dark:bg-slate-900 dark:text-slate-100 sm:p-7">
       <h2 id="delete-managed-user-title" className="text-xl font-semibold text-slate-950 dark:text-slate-50">Delete user account?</h2>
       <p className="mt-3 break-words text-sm leading-6 text-slate-600 dark:text-slate-300">
         <strong>{user.fullName}</strong> · <span className="break-all">{user.email}</span>
