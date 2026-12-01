@@ -2,11 +2,11 @@
 
 import { Select } from "@/components/ui/select";
 
-import { Activity, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
+import { Activity, Columns3, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   createUser,
@@ -24,6 +24,16 @@ import {
   type UserDialogState,
 } from "@/features/users/admin-user-dialogs";
 import { cn } from "@/lib/cn";
+import { ManageUserColumnsDialog } from "@/features/users/manage-user-columns-dialog";
+import {
+  DEFAULT_USER_COLUMNS,
+  USER_COLUMN_DEFINITIONS,
+  USER_COLUMN_SETTINGS_KEY,
+  normalizeUserColumns,
+  visibleUserColumns,
+  type UserColumnId,
+  type UserColumnSetting,
+} from "@/features/users/user-column-settings";
 import type { ServerResult } from "@/types/server-result";
 import type { EffectiveUserStatus, ManagedUserRole, PlatformUser, PlatformUserInput, UserUsageSummary } from "@/types/user-management";
 import { getEffectiveUserStatus, getRemainingDays } from "@/utils/user-activation";
@@ -60,6 +70,23 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
   const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pageError, setPageError] = useState(initialError ?? null);
+  const [columnSettings, setColumnSettings] = useState<readonly UserColumnSetting[]>(DEFAULT_USER_COLUMNS);
+  const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
+  // Load after hydration, keeping the server-rendered default deterministic.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(USER_COLUMN_SETTINGS_KEY);
+      if (saved) setColumnSettings(normalizeUserColumns(JSON.parse(saved) as unknown));
+    } catch {
+      // Corrupt/blocked storage must never hide the user table.
+      setColumnSettings([...DEFAULT_USER_COLUMNS]);
+    }
+  }, []);
+
+  const tableColumns = useMemo(() => visibleUserColumns(columnSettings), [columnSettings]);
+  const tableMinWidth = tableColumns.reduce((total, id) => total
+    + (USER_COLUMN_DEFINITIONS.find(column => column.id === id)?.minWidth ?? 120), 0);
+  const mobileColumns = tableColumns.filter(id => id !== "user" && id !== "email" && id !== "status" && id !== "actions");
   const usageByUser = useMemo(() => new Map(usage.map(item => [item.studentId, item])), [usage]);
 
   const rows = useMemo(() => users.map((user) => ({
@@ -164,6 +191,17 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
     return result;
   }
 
+  function saveColumnSettings(next: readonly UserColumnSetting[]) {
+    const safe = normalizeUserColumns(next);
+    setColumnSettings(safe);
+    setManageColumnsOpen(false);
+    try {
+      window.localStorage.setItem(USER_COLUMN_SETTINGS_KEY, JSON.stringify(safe));
+    } catch {
+      setPageError("Column changes are active for this page, but browser storage is unavailable. They may reset on refresh.");
+    }
+  }
+
   return (
     <div className="min-w-0">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -203,6 +241,16 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
           <Filter value={sort} onChange={(value) => setSort(value as SortKey)} options={[["name", "Sort: Name"], ["role", "Sort: Role"], ["status", "Sort: Status"], ["specialty", "Sort: Specialty"], ["expiration", "Sort: Expiration"]]} label="Sort by" />
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-slate-700 sm:px-5">
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            {rows.length} matching {rows.length === 1 ? "user" : "users"} · {tableColumns.length} visible columns
+          </p>
+          <button type="button" onClick={() => setManageColumnsOpen(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-teal-500 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+            <Columns3 className="size-4" aria-hidden="true" />Manage Columns
+          </button>
+        </div>
+
         {rows.length === 0 ? (
           <div className="px-6 py-16 text-center"><Users className="mx-auto size-9 text-slate-400" /><h2 className="mt-4 font-semibold text-slate-900">{pageError ? "Users could not be loaded." : roleFilter === "student" ? "No students match the selected filters." : "No users found."}</h2></div>
         ) : (
@@ -229,6 +277,7 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
         )}
       </section>
 
+      {manageColumnsOpen && <ManageUserColumnsDialog current={columnSettings} onSave={saveColumnSettings} onCancel={() => setManageColumnsOpen(false)} />}
       {dialog && <UserFormDialog state={dialog} users={users} banks={banks} onCancel={() => setDialog(null)} onSave={saveUser} />}
       {deactivateTarget && <DeactivateDialog user={deactivateTarget} onCancel={() => setDeactivateTarget(null)} onConfirm={confirmDeactivation} />}
       {reactivateTarget && <ReactivateDialog user={reactivateTarget} onCancel={() => setReactivateTarget(null)} onConfirm={confirmReactivation} />}
