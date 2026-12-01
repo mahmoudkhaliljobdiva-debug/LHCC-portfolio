@@ -194,6 +194,63 @@ export async function updateUser(input: UpdateManagedUserInput): Promise<ServerR
   }
 }
 
+/** Permanently remove only an inactive account with no study or audit history. */
+export async function deleteManagedUser(input: { userId: string; confirmEmail: string }): Promise<ServerResult<null>> {
+  const authorization = await authorizeActiveAdmin();
+  if (!authorization.ok) return authorization;
+  const parsed = userIdSchema.extend({ confirmEmail: managedUserSchema.shape.email }).safeParse(input);
+  if (!parsed.success) return failure("VALIDATION_ERROR", "Enter the exact account email to confirm deletion.");
+  if (parsed.data.userId === authorization.data.id) {
+    return failure("FORBIDDEN", "You cannot delete your own administrator account.");
+  }
+
+  try {
+    const admin = createAdminClient();
+    const target = await getManagedProfile(admin, parsed.data.userId);
+    if (!target.ok) return target;
+    if (target.data.status !== "INACTIVE") {
+      return failure("CONFLICT", "Deactivate this account before deleting it.");
+    }
+    const { data: authData, error: lookupError } = await admin.auth.admin.getUserById(parsed.data.userId);
+    if (lookupError || !authData.user?.email) return failure("NOT_FOUND", "The Auth identity was not found.");
+    if (authData.user.email.trim().toLowerCase() !== parsed.data.confirmEmail.trim().toLowerCase()) {
+      return failure("VALIDATION_ERROR", "The confirmation email does not match this user.");
+    }
+
+    // Refuse cascades that could erase study answers, access, payments or audit data.
+    const references = [
+      ["question_attempts", "student_id"], ["wallet_transactions", "user_id"],
+      ["wallet_transactions", "created_by"], ["user_bank_access", "user_id"],
+      ["user_bank_access", "granted_by"], ["user_bank_access_requests", "user_id"],
+      ["user_bank_access_requests", "reviewed_by"],
+      ["course_package_access", "user_id"], ["course_package_access", "granted_by"],
+      ["course_package_access_requests", "user_id"],
+      ["course_package_access_requests", "reviewed_by"],
+      ["teacher_bank_assignments", "teacher_id"], ["teacher_bank_assignments", "assigned_by"],
+      ["question_banks", "created_by"], ["shared_exams", "created_by"],
+      ["exam_sources", "uploaded_by"], ["lesson_documents", "uploaded_by"],
+      ["lesson_documents", "reviewed_by"], ["profiles", "created_by"],
+    ] as const;
+    const counts = await Promise.all(references.map(async ([table, column]) => {
+      const { count, error } = await admin.from(table).select("*", { count: "exact", head: true }).eq(column, parsed.data.userId);
+      if (error || count === null) throw new Error("Cannot verify linked records.");
+      return count;
+    }));
+    if (counts.some(count => count > 0)) {
+      return failure("CONFLICT", "This user has study progress, approvals, transactions, assignments or audit records. Nothing was deleted. Deactivate the account instead to preserve history.");
+    }
+
+    // Auth administration stays on the server. Any unaccounted FK or Storage
+    // ownership blocks deletion rather than allowing manual data clean-up.
+    const { error: deleteError } = await admin.auth.admin.deleteUser(parsed.data.userId);
+    if (deleteError) return failure("CONFLICT", "Could not safely delete this user. Check its linked records; no account deletion was confirmed.");
+    revalidateUsers();
+    return { ok: true, data: null };
+  } catch {
+    return failure("INTERNAL_ERROR", "Deletion was not confirmed. Please check linked records and retry.");
+  }
+}
+
 export async function deactivateUser(input: UserIdInput): Promise<ServerResult<PlatformUser>> {
   const authorization = await authorizeActiveAdmin();
   if (!authorization.ok) return authorization;
@@ -314,6 +371,7 @@ async function teacherAssignments(admin: AdminClient, teacherId: string): Promis
 function mapPlatformUser(profile: ProfileRow, email: string, teacherBankIds: readonly string[] = []): PlatformUser {
   return {
     teacherBankIds,
+    specialtyId: profile.specialty_id,
     id: profile.id,
     fullName: profile.full_name,
     email,
