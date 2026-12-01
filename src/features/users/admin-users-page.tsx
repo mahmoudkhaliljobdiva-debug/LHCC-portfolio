@@ -2,11 +2,11 @@
 
 import { Select } from "@/components/ui/select";
 
-import { Activity, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
+import { Activity, Columns3, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   createUser,
@@ -24,6 +24,16 @@ import {
   type UserDialogState,
 } from "@/features/users/admin-user-dialogs";
 import { cn } from "@/lib/cn";
+import { ManageUserColumnsDialog } from "@/features/users/manage-user-columns-dialog";
+import {
+  DEFAULT_USER_COLUMNS,
+  USER_COLUMN_DEFINITIONS,
+  USER_COLUMN_SETTINGS_KEY,
+  normalizeUserColumns,
+  visibleUserColumns,
+  type UserColumnId,
+  type UserColumnSetting,
+} from "@/features/users/user-column-settings";
 import type { ServerResult } from "@/types/server-result";
 import type { EffectiveUserStatus, ManagedUserRole, PlatformUser, PlatformUserInput, UserUsageSummary } from "@/types/user-management";
 import { getEffectiveUserStatus, getRemainingDays } from "@/utils/user-activation";
@@ -60,6 +70,23 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
   const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pageError, setPageError] = useState(initialError ?? null);
+  const [columnSettings, setColumnSettings] = useState<readonly UserColumnSetting[]>(DEFAULT_USER_COLUMNS);
+  const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
+  // Load after hydration, keeping the server-rendered default deterministic.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(USER_COLUMN_SETTINGS_KEY);
+      if (saved) setColumnSettings(normalizeUserColumns(JSON.parse(saved) as unknown));
+    } catch {
+      // Corrupt/blocked storage must never hide the user table.
+      setColumnSettings([...DEFAULT_USER_COLUMNS]);
+    }
+  }, []);
+
+  const tableColumns = useMemo(() => visibleUserColumns(columnSettings), [columnSettings]);
+  const tableMinWidth = tableColumns.reduce((total, id) => total
+    + (USER_COLUMN_DEFINITIONS.find(column => column.id === id)?.minWidth ?? 120), 0);
+  const mobileColumns = tableColumns.filter(id => id !== "user" && id !== "email" && id !== "status" && id !== "actions");
   const usageByUser = useMemo(() => new Map(usage.map(item => [item.studentId, item])), [usage]);
 
   const rows = useMemo(() => users.map((user) => ({
@@ -164,6 +191,17 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
     return result;
   }
 
+  function saveColumnSettings(next: readonly UserColumnSetting[]) {
+    const safe = normalizeUserColumns(next);
+    setColumnSettings(safe);
+    setManageColumnsOpen(false);
+    try {
+      window.localStorage.setItem(USER_COLUMN_SETTINGS_KEY, JSON.stringify(safe));
+    } catch {
+      setPageError("Column changes are active for this page, but browser storage is unavailable. They may reset on refresh.");
+    }
+  }
+
   return (
     <div className="min-w-0">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -203,32 +241,81 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
           <Filter value={sort} onChange={(value) => setSort(value as SortKey)} options={[["name", "Sort: Name"], ["role", "Sort: Role"], ["status", "Sort: Status"], ["specialty", "Sort: Specialty"], ["expiration", "Sort: Expiration"]]} label="Sort by" />
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-slate-700 sm:px-5">
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            {rows.length} matching {rows.length === 1 ? "user" : "users"} · {tableColumns.length} visible columns
+          </p>
+          <button type="button" onClick={() => setManageColumnsOpen(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-teal-500 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+            <Columns3 className="size-4" aria-hidden="true" />Manage Columns
+          </button>
+        </div>
+
         {rows.length === 0 ? (
           <div className="px-6 py-16 text-center"><Users className="mx-auto size-9 text-slate-400" /><h2 className="mt-4 font-semibold text-slate-900">{pageError ? "Users could not be loaded." : roleFilter === "student" ? "No students match the selected filters." : "No users found."}</h2></div>
         ) : (
           <>
             <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:hidden" aria-label="Users, mobile cards">
-              {rows.map(row => <article key={row.user.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1"><h2 className="break-words font-semibold text-slate-950 dark:text-slate-50">{row.user.fullName}</h2><p className="mt-1 break-all text-sm text-slate-600 dark:text-slate-300">{row.user.email}</p></div>
-                  <StatusBadge status={row.effectiveStatus} />
-                </div>
-                <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Role</dt><dd className="mt-1"><RoleBadge role={row.user.role} /></dd></div>
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Specialty</dt><dd className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{specialtyLabel(row.user, specialtyNames)}</dd></div>
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Activation</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{formatDate(row.user.activationStartDate)}</dd></div>
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Expiration</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{formatDate(row.user.expirationDate)}</dd></div>
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Remaining</dt><dd className="mt-1 text-slate-700 dark:text-slate-200">{remainingLabel(row.user, row.effectiveStatus)}</dd></div>
-                  <div><dt className="text-xs text-slate-500 dark:text-slate-400">Activity</dt><dd className="mt-1"><UsageSummary usage={usageByUser.get(row.user.id)} /></dd></div>
-                </dl>
-                <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><Actions row={row} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} /></div>
-              </article>)}
+              {rows.map(row => {
+                const actions: RowActions = {
+                  row, usage: usageByUser.get(row.user.id),
+                  onEdit: () => setDialog({ mode: "edit", user: row.user }),
+                  onActivate: () => setReactivateTarget(row.user),
+                  onDeactivate: () => setDeactivateTarget(row.user),
+                  onDelete: () => setDeleteTarget(row.user),
+                };
+                const specialty = specialtyLabel(row.user, specialtyNames);
+                return <article key={row.user.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="break-words font-semibold text-slate-950 dark:text-slate-50">{row.user.fullName}</h2>
+                      {tableColumns.includes("email") && <p className="mt-1 break-all text-sm text-slate-600 dark:text-slate-300">{row.user.email}</p>}
+                    </div>
+                    {tableColumns.includes("status") && <StatusBadge status={row.effectiveStatus} />}
+                  </div>
+                  {mobileColumns.length > 0 && <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
+                    {mobileColumns.map(id => {
+                      const column = USER_COLUMN_DEFINITIONS.find(item => item.id === id);
+                      return <div key={id} className="min-w-0">
+                        <dt className="text-xs text-slate-500 dark:text-slate-400">{column?.label}</dt>
+                        <dd className="mt-1 break-words text-slate-800 dark:text-slate-100">
+                          <UserColumnValue id={id} specialty={specialty} {...actions} />
+                        </dd>
+                      </div>;
+                    })}
+                  </dl>}
+                  <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><Actions {...actions} /></div>
+                </article>;
+              })}
             </div>
-            <div className="table-scroll-region hidden lg:block" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}><table className="w-full min-w-[1710px] border-collapse text-left text-sm align-middle"><caption className="sr-only">Student and teacher account management</caption><thead className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300"><tr>{["User", "Email", "Role", "Specialty", "Status", "Activation", "Expiration", "Remaining", "Usage", "Actions"].map((heading, index) => <th scope="col" key={heading} className={cn("whitespace-nowrap px-4 py-3.5 align-middle font-semibold", index === 0 && "sticky left-0 z-20 w-[200px] min-w-[200px] bg-slate-50 dark:bg-slate-800")}>{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <UserTableRow key={row.user.id} row={row} specialty={specialtyLabel(row.user, specialtyNames)} usage={usageByUser.get(row.user.id)} onEdit={() => setDialog({ mode: "edit", user: row.user })} onActivate={() => setReactivateTarget(row.user)} onDeactivate={() => setDeactivateTarget(row.user)} onDelete={() => setDeleteTarget(row.user)} />)}</tbody></table></div>
+            <div className="table-scroll-region hidden lg:block" role="region" aria-label="Users table, scroll horizontally for actions" tabIndex={0}>
+              <table className="w-full border-collapse text-left text-sm align-middle" style={{ minWidth: Math.max(720, tableMinWidth) }}>
+                <caption className="sr-only">Student and teacher account management, with saved column visibility and order</caption>
+                <thead className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <tr>{tableColumns.map((id, index) => {
+                    const column = USER_COLUMN_DEFINITIONS.find(item => item.id === id);
+                    return <th scope="col" key={id} style={{ minWidth: column?.minWidth }}
+                      className={cn("whitespace-nowrap px-4 py-3.5 align-middle font-semibold",
+                        id === "user" && index === 0 && "sticky left-0 z-20 bg-slate-50 dark:bg-slate-800")}>
+                      {column?.label}
+                    </th>;
+                  })}</tr>
+                </thead>
+                <tbody>{rows.map(row => <UserTableRow key={row.user.id} columns={tableColumns}
+                  row={row} specialty={specialtyLabel(row.user, specialtyNames)}
+                  usage={usageByUser.get(row.user.id)}
+                  onEdit={() => setDialog({ mode: "edit", user: row.user })}
+                  onActivate={() => setReactivateTarget(row.user)}
+                  onDeactivate={() => setDeactivateTarget(row.user)}
+                  onDelete={() => setDeleteTarget(row.user)} />)}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </section>
 
+      {manageColumnsOpen && <ManageUserColumnsDialog current={columnSettings} onSave={saveColumnSettings} onCancel={() => setManageColumnsOpen(false)} />}
       {dialog && <UserFormDialog state={dialog} users={users} banks={banks} onCancel={() => setDialog(null)} onSave={saveUser} />}
       {deactivateTarget && <DeactivateDialog user={deactivateTarget} onCancel={() => setDeactivateTarget(null)} onConfirm={confirmDeactivation} />}
       {reactivateTarget && <ReactivateDialog user={reactivateTarget} onCancel={() => setReactivateTarget(null)} onConfirm={confirmReactivation} />}
@@ -247,21 +334,39 @@ interface RowActions {
   readonly onDelete: () => void;
 }
 
-function UserTableRow(props: RowActions & { readonly specialty: string }) {
-  const { row, specialty } = props;
+function UserTableRow(props: RowActions & { readonly specialty: string; readonly columns: readonly UserColumnId[] }) {
+  const { row, specialty, columns } = props;
   const cell = "whitespace-nowrap px-4 py-3.5 align-middle";
   return <tr className="users-table-row group border-t border-slate-200 bg-white transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
-    <th scope="row" className="users-sticky-cell sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] bg-white px-4 py-3.5 text-left font-semibold break-words text-slate-950 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-50 dark:group-hover:bg-slate-800">{row.user.fullName}</th>
-    <td className={`${cell} max-w-[260px] truncate text-slate-600 dark:text-slate-300`} title={row.user.email}>{row.user.email}</td>
-    <td className={cell}><RoleBadge role={row.user.role} /></td>
-    <td className={`${cell} text-slate-800 dark:text-slate-100`}>{specialty}</td>
-    <td className={cell}><StatusBadge status={row.effectiveStatus} /></td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.activationStartDate)}</td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{formatDate(row.user.expirationDate)}</td>
-    <td className={`${cell} text-slate-600 dark:text-slate-300`}>{remainingLabel(row.user, row.effectiveStatus)}</td>
-    <td className={`${cell} min-w-[165px]`}><UsageSummary usage={props.usage} /></td>
-    <td className={`${cell} min-w-[350px]`}><Actions {...props} /></td>
+    {columns.map((id, index) => {
+      const definition = USER_COLUMN_DEFINITIONS.find(column => column.id === id);
+      if (id === "user") return <th key={id} scope="row" style={{ minWidth: definition?.minWidth }}
+        className={cn("users-sticky-cell w-[200px] max-w-[220px] bg-white px-4 py-3.5 text-left align-middle font-semibold break-words text-slate-950 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-50 dark:group-hover:bg-slate-800",
+          index === 0 && "sticky left-0 z-10")}>
+        {row.user.fullName}
+      </th>;
+      return <td key={id} style={{ minWidth: definition?.minWidth }}
+        className={cn(cell, id === "actions" && "whitespace-normal", id === "email" && "max-w-[285px]")}>
+        <UserColumnValue {...props} id={id} />
+      </td>;
+    })}
   </tr>;
+}
+
+function UserColumnValue(props: RowActions & { readonly id: UserColumnId; readonly specialty: string }) {
+  const { id, row, usage, specialty } = props;
+  switch (id) {
+    case "user": return row.user.fullName;
+    case "email": return <span className="block max-w-[270px] truncate text-slate-600 dark:text-slate-300" title={row.user.email}>{row.user.email}</span>;
+    case "role": return <RoleBadge role={row.user.role} />;
+    case "specialty": return <span className="text-slate-800 dark:text-slate-100">{specialty}</span>;
+    case "status": return <StatusBadge status={row.effectiveStatus} />;
+    case "activation": return <span className="text-slate-600 dark:text-slate-300">{formatDate(row.user.activationStartDate)}</span>;
+    case "expiration": return <span className="text-slate-600 dark:text-slate-300">{formatDate(row.user.expirationDate)}</span>;
+    case "remaining": return <span className="text-slate-600 dark:text-slate-300">{remainingLabel(row.user, row.effectiveStatus)}</span>;
+    case "usage": return <UsageSummary usage={usage} />;
+    case "actions": return <Actions {...props} />;
+  }
 }
 
 function RoleBadge({ role }: { readonly role: ManagedUserRole }) { return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700 dark:bg-sky-950 dark:text-sky-200">{role}</span>; }
