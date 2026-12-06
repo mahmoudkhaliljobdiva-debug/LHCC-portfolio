@@ -1,6 +1,6 @@
 "use server";
 
-import type { User } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type User } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 
 import { authorizeActiveAdmin } from "@/lib/auth/admin";
@@ -191,6 +191,42 @@ export async function updateUser(input: UpdateManagedUserInput): Promise<ServerR
     return { ok: true, data: mapPlatformUser(profile, parsed.data.email, parsed.data.role === "teacher" ? parsed.data.teacherBankIds : []) };
   } catch {
     return failure("INTERNAL_ERROR", "Unable to update the user right now.");
+  }
+}
+
+/** Send account recovery to the verified Auth email; never return a recovery token. */
+export async function sendManagedUserPasswordReset(input: UserIdInput): Promise<ServerResult<null>> {
+  const authorization = await authorizeActiveAdmin();
+  if (!authorization.ok) return authorization;
+  const parsed = userIdSchema.safeParse(input);
+  if (!parsed.success) return failure("VALIDATION_ERROR", "Select a valid user.");
+
+  try {
+    const admin = createAdminClient();
+    const target = await getManagedProfile(admin, parsed.data.userId);
+    if (!target.ok) return target;
+    if (target.data.role !== "STUDENT" && target.data.role !== "TEACHER") {
+      return failure("FORBIDDEN", "Only student and teacher accounts can be managed here.");
+    }
+    const { data, error: lookupError } = await admin.auth.admin.getUserById(parsed.data.userId);
+    if (lookupError || !data.user?.email || !data.user.email_confirmed_at) {
+      return failure("CONFLICT", "A confirmed account email is required for password recovery.");
+    }
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return failure("INTERNAL_ERROR", "Password recovery is not configured.");
+    // Separate from the administrator's cookie-bound session. The recovery
+    // email must use the server-side token-hash template, not browser PKCE.
+    const recovery = createSupabaseClient<Database>(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { error } = await recovery.auth.resetPasswordForEmail(data.user.email, {
+      redirectTo: invitationRedirectUrl(),
+    });
+    if (error) return failure("INTERNAL_ERROR", "Unable to request a recovery email. Please try again later.");
+    return { ok: true, data: null };
+  } catch {
+    return failure("INTERNAL_ERROR", "Unable to request a recovery email right now.");
   }
 }
 
