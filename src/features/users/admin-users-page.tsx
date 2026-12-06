@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalPanel } from "@/components/ui/modal-panel";
 import { AdminFilterSelect } from "@/features/users/admin-filter-select";
 
 import { Activity, Columns3, Edit3, Plus, Power, PowerOff, Search, Trash2, UserCheck, Users } from "lucide-react";
@@ -14,7 +15,7 @@ import {
   deleteManagedUser,
   reactivateStudent,
   reactivateTeacher,
-  sendManagedUserPasswordReset,
+  resetManagedUserPassword,
   updateUser,
 } from "@/actions/admin-users";
 import {
@@ -71,6 +72,10 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
   const [resetTarget, setResetTarget] = useState<PlatformUser | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [resetError, setResetError] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetConfirmation, setResetConfirmation] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pageError, setPageError] = useState(initialError ?? null);
@@ -195,21 +200,39 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
     return result;
   }
 
-  function openReset(user: PlatformUser) {
+  function clearResetFields() {
+    setResetEmail("");
+    setResetPassword("");
+    setResetConfirmation("");
+    setShowResetPassword(false);
     setResetError("");
+  }
+
+  function closeReset() {
+    clearResetFields();
+    setResetTarget(null);
+  }
+
+  function openReset(user: PlatformUser) {
+    clearResetFields();
     setResetTarget(user);
   }
 
-  async function confirmReset() {
+  async function confirmReset(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!resetTarget || resetPending) return;
+    if (resetEmail.trim().toLowerCase() !== resetTarget.email.toLowerCase() || resetPassword.length < 12 || new TextEncoder().encode(resetPassword).length > 72 || resetPassword !== resetConfirmation) {
+      setResetError("Confirm the correct email and enter matching passwords of 12–72 bytes.");
+      return;
+    }
     setResetPending(true);
     setResetError("");
     clearFeedback();
     try {
-      const result = await sendManagedUserPasswordReset({ userId: resetTarget.id });
+      const result = await resetManagedUserPassword({ userId: resetTarget.id, confirmEmail: resetEmail.trim(), password: resetPassword, confirmPassword: resetConfirmation });
       if (!result.ok) { setResetError(result.error.message); return; }
-      setSuccess(`Password recovery email requested for ${resetTarget.email}.`);
-      setResetTarget(null);
+      setSuccess(`Password updated for ${resetTarget.email}. Share the temporary password securely and ask the user to replace it.`);
+      closeReset();
     } catch {
       setResetError("Unable to confirm the request. Please try again later.");
     } finally {
@@ -346,17 +369,28 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
       {dialog && <UserFormDialog state={dialog} users={users} banks={banks} onCancel={() => setDialog(null)} onSave={saveUser} />}
       {deactivateTarget && <DeactivateDialog user={deactivateTarget} onCancel={() => setDeactivateTarget(null)} onConfirm={confirmDeactivation} />}
       {reactivateTarget && <ReactivateDialog user={reactivateTarget} onCancel={() => setReactivateTarget(null)} onConfirm={confirmReactivation} />}
-      {resetTarget && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/55 p-4">
-        <div role="dialog" aria-modal="true" aria-labelledby="reset-password-title" className="w-full max-w-md rounded-2xl border bg-white p-6 shadow-2xl dark:bg-slate-900">
-          <h2 id="reset-password-title" className="text-lg font-semibold text-slate-950 dark:text-white">Reset Password</h2>
-          <p className="mt-3 break-words text-sm text-slate-600 dark:text-slate-300">Send a password recovery email to <strong>{resetTarget.email}</strong>. The account owner chooses a new password using the email link.</p>
+      {resetTarget && <ModalPanel labelledBy="reset-password-title" onCancel={closeReset} busy={resetPending}>
+        <form onSubmit={confirmReset} className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
+          <h2 id="reset-password-title" className="text-lg font-semibold">Reset Password</h2>
+          <p className="mt-3 break-words text-sm text-slate-600 dark:text-slate-300">Set a new temporary password for <strong>{resetTarget.email}</strong>. Share it privately with the account owner and ask them to replace it. No email is sent automatically.</p>
           {resetError && <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-300">{resetError}</p>}
+          <label className="mt-5 grid gap-2 text-sm font-semibold">Confirm account email
+            <input type="email" required autoComplete="off" value={resetEmail} disabled={resetPending} onChange={event => setResetEmail(event.target.value)} className="h-11 rounded-xl border bg-transparent px-3" />
+          </label>
+          <label className="mt-4 grid gap-2 text-sm font-semibold">New password
+            <input type={showResetPassword ? "text" : "password"} required minLength={12} maxLength={72} autoComplete="new-password" spellCheck={false} value={resetPassword} disabled={resetPending} onChange={event => setResetPassword(event.target.value)} className="h-11 rounded-xl border bg-transparent px-3" />
+          </label>
+          <label className="mt-4 grid gap-2 text-sm font-semibold">Confirm new password
+            <input type={showResetPassword ? "text" : "password"} required minLength={12} maxLength={72} autoComplete="new-password" spellCheck={false} value={resetConfirmation} disabled={resetPending} onChange={event => setResetConfirmation(event.target.value)} className="h-11 rounded-xl border bg-transparent px-3" />
+          </label>
+          <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={showResetPassword} disabled={resetPending} onChange={event => setShowResetPassword(event.target.checked)} />Show password</label>
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Use a unique password with at least 12 characters and no more than 72 UTF-8 bytes.</p>
           <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button type="button" autoFocus disabled={resetPending} onClick={() => setResetTarget(null)} className="rounded-xl border px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Cancel</button>
-            <button type="button" disabled={resetPending} onClick={confirmReset} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{resetPending ? "Sending…" : "Send reset email"}</button>
+            <button type="button" disabled={resetPending} onClick={closeReset} className="rounded-xl border px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={resetPending || resetEmail.trim().toLowerCase() !== resetTarget.email.toLowerCase() || resetPassword.length < 12 || resetPassword !== resetConfirmation} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{resetPending ? "Saving…" : "Change password"}</button>
           </div>
-        </div>
-      </div>}
+        </form>
+      </ModalPanel>}
       {deleteTarget && <DeleteUserDialog user={deleteTarget} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />}
     </div>
   );
