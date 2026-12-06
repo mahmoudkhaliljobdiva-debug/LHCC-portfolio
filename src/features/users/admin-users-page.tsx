@@ -14,6 +14,7 @@ import {
   deleteManagedUser,
   reactivateStudent,
   reactivateTeacher,
+  sendManagedUserPasswordReset,
   updateUser,
 } from "@/actions/admin-users";
 import {
@@ -67,6 +68,9 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<PlatformUser | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<PlatformUser | null>(null);
+  const [resetTarget, setResetTarget] = useState<PlatformUser | null>(null);
+  const [resetPending, setResetPending] = useState(false);
+  const [resetError, setResetError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pageError, setPageError] = useState(initialError ?? null);
@@ -191,6 +195,28 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
     return result;
   }
 
+  function openReset(user: PlatformUser) {
+    setResetError("");
+    setResetTarget(user);
+  }
+
+  async function confirmReset() {
+    if (!resetTarget || resetPending) return;
+    setResetPending(true);
+    setResetError("");
+    clearFeedback();
+    try {
+      const result = await sendManagedUserPasswordReset({ userId: resetTarget.id });
+      if (!result.ok) { setResetError(result.error.message); return; }
+      setSuccess(`Password recovery email requested for ${resetTarget.email}.`);
+      setResetTarget(null);
+    } catch {
+      setResetError("Unable to confirm the request. Please try again later.");
+    } finally {
+      setResetPending(false);
+    }
+  }
+
   function saveColumnSettings(next: readonly UserColumnSetting[]) {
     const safe = normalizeUserColumns(next);
     setColumnSettings(safe);
@@ -263,6 +289,7 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
                   onActivate: () => setReactivateTarget(row.user),
                   onDeactivate: () => setDeactivateTarget(row.user),
                   onDelete: () => setDeleteTarget(row.user),
+                  onReset: () => openReset(row.user),
                 };
                 const specialty = specialtyLabel(row.user, specialtyNames);
                 return <article key={row.user.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -307,7 +334,7 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
                   onEdit={() => setDialog({ mode: "edit", user: row.user })}
                   onActivate={() => setReactivateTarget(row.user)}
                   onDeactivate={() => setDeactivateTarget(row.user)}
-                  onDelete={() => setDeleteTarget(row.user)} />)}
+                  onDelete={() => setDeleteTarget(row.user)} onReset={() => openReset(row.user)} />)}
                 </tbody>
               </table>
             </div>
@@ -319,6 +346,17 @@ export function AdminUsersPage({ initialUsers, initialError, usage, initialRole,
       {dialog && <UserFormDialog state={dialog} users={users} banks={banks} onCancel={() => setDialog(null)} onSave={saveUser} />}
       {deactivateTarget && <DeactivateDialog user={deactivateTarget} onCancel={() => setDeactivateTarget(null)} onConfirm={confirmDeactivation} />}
       {reactivateTarget && <ReactivateDialog user={reactivateTarget} onCancel={() => setReactivateTarget(null)} onConfirm={confirmReactivation} />}
+      {resetTarget && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/55 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="reset-password-title" className="w-full max-w-md rounded-2xl border bg-white p-6 shadow-2xl dark:bg-slate-900">
+          <h2 id="reset-password-title" className="text-lg font-semibold text-slate-950 dark:text-white">Reset Password</h2>
+          <p className="mt-3 break-words text-sm text-slate-600 dark:text-slate-300">Send a password recovery email to <strong>{resetTarget.email}</strong>. The account owner chooses a new password using the email link.</p>
+          {resetError && <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-300">{resetError}</p>}
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" autoFocus disabled={resetPending} onClick={() => setResetTarget(null)} className="rounded-xl border px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Cancel</button>
+            <button type="button" disabled={resetPending} onClick={confirmReset} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{resetPending ? "Sending…" : "Send reset email"}</button>
+          </div>
+        </div>
+      </div>}
       {deleteTarget && <DeleteUserDialog user={deleteTarget} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />}
     </div>
   );
@@ -332,6 +370,7 @@ interface RowActions {
   readonly onActivate: () => void;
   readonly onDeactivate: () => void;
   readonly onDelete: () => void;
+  readonly onReset: () => void;
 }
 
 function UserTableRow(props: RowActions & { readonly specialty: string; readonly columns: readonly UserColumnId[] }) {
@@ -383,6 +422,7 @@ function Actions(props: RowActions) {
       ? <button type="button" onClick={props.onDeactivate} className={btn} aria-label={`Deactivate ${user.fullName}`} title="Deactivate account"><PowerOff className="size-4 text-rose-700 dark:text-rose-300" aria-hidden="true" />Disable</button>
       : <button type="button" onClick={props.onActivate} className={btn} aria-label={`Reactivate ${user.fullName}`} title="Reactivate account"><Power className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />Enable</button>}
     <button type="button" onClick={props.onEdit} className={btn} aria-label={`Edit ${user.fullName}`}><Edit3 className="size-4" aria-hidden="true" />Edit</button>
+    <button type="button" onClick={props.onReset} className={btn} aria-label={`Reset password for ${user.fullName}`}>Reset Password</button>
     {user.role === "student" && <Link href={`/admin/users/${user.id}/specialty` as import("next").Route} className={btn} title="Assign student specialty">Specialty</Link>}
     {user.role === "student" && <Link href={`/admin/users/${user.id}/activity` as import("next").Route} className={btn} aria-label={`View activity for ${user.fullName}`}><Activity className="size-4" aria-hidden="true" />Activity</Link>}
     <button type="button" onClick={props.onDelete} className={`${btn} border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950`} aria-label={`Delete ${user.fullName}`}><Trash2 className="size-4" aria-hidden="true" />Delete</button>
