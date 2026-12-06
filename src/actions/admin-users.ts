@@ -1,6 +1,7 @@
 "use server";
 
 import type { User } from "@supabase/supabase-js";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
 import { authorizeActiveAdmin } from "@/lib/auth/admin";
@@ -21,6 +22,7 @@ import type { PlatformUser, PlatformUserInput } from "@/types/user-management";
 
 type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
 type AdminClient = ReturnType<typeof createAdminClient>;
+const managedPasswordSchema = z.string().min(12).max(72).refine(value => new TextEncoder().encode(value).length <= 72);
 
 export async function listUsers(): Promise<ServerResult<readonly PlatformUser[]>> {
   const authorization = await authorizeActiveAdmin();
@@ -191,6 +193,49 @@ export async function updateUser(input: UpdateManagedUserInput): Promise<ServerR
     return { ok: true, data: mapPlatformUser(profile, parsed.data.email, parsed.data.role === "teacher" ? parsed.data.teacherBankIds : []) };
   } catch {
     return failure("INTERNAL_ERROR", "Unable to update the user right now.");
+  }
+}
+
+/** Set a temporary credential for a managed account after active-admin authorization. */
+export async function resetManagedUserPassword(input: {
+  userId: string;
+  confirmEmail: string;
+  password: string;
+  confirmPassword: string;
+}): Promise<ServerResult<null>> {
+  const authorization = await authorizeActiveAdmin();
+  if (!authorization.ok) return authorization;
+  const parsed = userIdSchema.extend({
+    confirmEmail: managedUserSchema.shape.email,
+    password: managedPasswordSchema,
+    confirmPassword: managedPasswordSchema,
+  }).safeParse(input);
+  if (!parsed.success) return failure("VALIDATION_ERROR", "Enter a valid email and a password of 12–72 bytes.");
+  if (parsed.data.password !== parsed.data.confirmPassword) {
+    return failure("VALIDATION_ERROR", "Passwords do not match.");
+  }
+  if (parsed.data.userId === authorization.data.id) {
+    return failure("FORBIDDEN", "Use your own account password settings instead.");
+  }
+  try {
+    const admin = createAdminClient();
+    const target = await getManagedProfile(admin, parsed.data.userId);
+    if (!target.ok) return target;
+    if (target.data.role !== "STUDENT" && target.data.role !== "TEACHER") {
+      return failure("FORBIDDEN", "Only student and teacher accounts can be managed here.");
+    }
+    const { data, error: lookupError } = await admin.auth.admin.getUserById(parsed.data.userId);
+    if (lookupError || !data.user?.email) return failure("NOT_FOUND", "The Auth identity was not found.");
+    if (data.user.email.toLowerCase() !== parsed.data.confirmEmail.trim().toLowerCase()) {
+      return failure("VALIDATION_ERROR", "The confirmation email does not match this account.");
+    }
+    const { error } = await admin.auth.admin.updateUserById(parsed.data.userId, {
+      password: parsed.data.password,
+    });
+    if (error) return failure("INTERNAL_ERROR", "Password change could not be confirmed. Check the password policy and try again.");
+    return { ok: true, data: null };
+  } catch {
+    return failure("INTERNAL_ERROR", "Password change could not be confirmed.");
   }
 }
 
